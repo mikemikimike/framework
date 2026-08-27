@@ -12,6 +12,32 @@ provides generated-app smoke coverage for the supported presets.
 - `--json` output - machine-readable result and diagnostic contract for automation.
 - `create-croco-app/dist/verification.js` - programmatic parsing, runtime validation, generation,
   and separate raw, normalized, and resolved option types.
+- `create-croco-app/generator` - programmatic generation with a structured success result.
+
+Programmatic callers receive the canonical target directory, effective configuration,
+generated contract artifacts, completed post-actions, and structured next commands:
+
+```ts
+import { generate, type GeneratorOptions, type GenerationResult } from "create-croco-app/generator";
+
+const options: GeneratorOptions = {
+  projectName: "my-app",
+  scope: "@myorg",
+  preset: "blank",
+  webApps: [],
+  apiHosting: "standalone",
+  db: [],
+  agentRules: true,
+  installDeps: false,
+  initGit: false,
+};
+
+const result: GenerationResult = await generate("./my-app", options);
+console.log(result.targetDir, result.nextSteps);
+```
+
+Generation failures still reject with the existing Problem contract; a partial scaffold is
+never returned as a successful `GenerationResult`.
 
 ## Usage
 

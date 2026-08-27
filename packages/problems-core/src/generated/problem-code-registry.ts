@@ -4204,7 +4204,7 @@ export const CROCO_PROBLEM_CODE_REGISTRY = {
       sources: [
         {
           file: "packages/create-croco-app/src/cli-result.ts",
-          line: 59,
+          line: 42,
           column: 3,
           kind: "problem-class",
         },
