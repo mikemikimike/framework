@@ -225,6 +225,10 @@ export function createModuleRuntime(): ModuleRuntime {
   return new ModuleRuntimeImplementation(createModuleRegistryState(containerId));
 }
 
+export function createModuleRuntimeForContainer(containerId: string): ModuleRuntime {
+  return new ModuleRuntimeImplementation(createModuleRegistryState(containerId));
+}
+
 function assertRuntimeAvailable(state: ModuleRegistryState): void {
   if (state.disposed || state.disposePromise) {
     throw new ModuleRuntimeDisposedProblem();
@@ -384,6 +388,7 @@ async function performInitializeModules(state: ModuleRegistryState): Promise<Mod
       error,
     );
     restoreContainerServices(container, containerSnapshot);
+    state.registryGeneration += 1;
     resetActiveRuntimeState(state);
 
     if (error instanceof ModuleLifecycleProblem) {
