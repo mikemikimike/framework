@@ -8220,6 +8220,52 @@
       ]
     },
     {
+      "packageName": "@croco/desktop-codegen",
+      "relativeDir": "packages/desktop-codegen",
+      "entrypoints": [
+        {
+          "exportPath": ".",
+          "kind": "code",
+          "targets": [
+            {
+              "conditions": ["import"],
+              "target": "./dist/index.mjs"
+            },
+            {
+              "conditions": ["require"],
+              "target": "./dist/index.js"
+            },
+            {
+              "conditions": ["types"],
+              "target": "./dist/index.d.ts"
+            }
+          ],
+          "sourceEntrypoint": "packages/desktop-codegen/src/index.ts",
+          "runtimeExports": [
+            {
+              "name": "DesktopRendererGenerationProblem",
+              "exportKind": "named",
+              "source": "./libs/generateDesktopRendererClients",
+              "declarationKind": "class"
+            },
+            {
+              "name": "generateDesktopRendererClients",
+              "exportKind": "named",
+              "source": "./libs/generateDesktopRendererClients",
+              "declarationKind": "function"
+            }
+          ],
+          "typeExports": [
+            {
+              "name": "DesktopRendererClientSource",
+              "exportKind": "named",
+              "source": "./libs/generateDesktopRendererClients"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "packageName": "@croco/diagnostics-core",
       "relativeDir": "packages/diagnostics-core",
       "entrypoints": [
