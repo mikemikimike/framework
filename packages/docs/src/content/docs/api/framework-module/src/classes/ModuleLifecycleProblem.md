@@ -25,7 +25,7 @@ RFC 7807 Problem Details를 표현하는 기본 추상 에러 클래스입니다
 
 ##### phase
 
-`ModuleLifecyclePhase`
+[`ModuleLifecyclePhase`](/api/framework-module/src/type-aliases/modulelifecyclephase/)
 
 ##### cause
 
@@ -33,7 +33,7 @@ RFC 7807 Problem Details를 표현하는 기본 추상 에러 클래스입니다
 
 ##### cleanupFailures?
 
-readonly `ModuleCleanupFailure`[] = `[]`
+readonly [`ModuleCleanupFailure`](/api/framework-module/src/type-aliases/modulecleanupfailure/)[] = `[]`
 
 #### Returns
 
@@ -219,7 +219,7 @@ not capture any frames.
 
 ##### cleanupFailures
 
-readonly `ModuleCleanupFailure`[]
+readonly [`ModuleCleanupFailure`](/api/framework-module/src/type-aliases/modulecleanupfailure/)[]
 
 #### Returns
 
