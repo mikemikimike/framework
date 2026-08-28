@@ -3,7 +3,7 @@ import type { ProblemCodeRegistry } from "../libs/ProblemRegistry";
 
 export const CROCO_PROBLEM_CODE_REGISTRY = {
   version: "croco.problem-code-registry.v1",
-  problemCount: 692,
+  problemCount: 693,
   problems: [
     {
       code: "ACCESS_DENIED",
@@ -587,6 +587,37 @@ export const CROCO_PROBLEM_CODE_REGISTRY = {
           line: 18,
           column: 5,
           kind: "problem-constructor",
+        },
+      ],
+    },
+    {
+      code: "AMBIGUOUS_PAGINATION_PARAMETER",
+      category: "BadRequest",
+      status: 400,
+      title: "Bad Request",
+      cookbookPath: "/reference/problem-recovery-cookbook/#ambiguous-pagination-parameter",
+      recovery: {
+        cause: "The caller sent malformed input or unsupported request options.",
+        userAction: "Correct the request input and retry after validation passes.",
+        operatorAction:
+          "Inspect validation details and request logs; do not retry unchanged input.",
+        retryability: "not-retryable",
+        redactionPolicy: "public",
+        telemetry: {
+          eventName: "croco.problem.info",
+          severity: "info",
+          attributes: ["problem.code", "problem.category", "problem.status"],
+        },
+      },
+      lifecycle: {
+        status: "active",
+      },
+      sources: [
+        {
+          file: "packages/pagination-core/src/libs/problems.ts",
+          line: 7,
+          column: 3,
+          kind: "problem-class",
         },
       ],
     },
@@ -4051,7 +4082,7 @@ export const CROCO_PROBLEM_CODE_REGISTRY = {
       sources: [
         {
           file: "packages/pagination-core/src/libs/problems.ts",
-          line: 17,
+          line: 43,
           column: 3,
           kind: "problem-class",
         },
@@ -9549,7 +9580,7 @@ export const CROCO_PROBLEM_CODE_REGISTRY = {
       sources: [
         {
           file: "packages/pagination-core/src/libs/problems.ts",
-          line: 4,
+          line: 30,
           column: 3,
           kind: "problem-class",
         },
@@ -9641,7 +9672,7 @@ export const CROCO_PROBLEM_CODE_REGISTRY = {
       sources: [
         {
           file: "packages/pagination-core/src/libs/problems.ts",
-          line: 40,
+          line: 66,
           column: 3,
           kind: "problem-class",
         },
