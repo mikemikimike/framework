@@ -255,7 +255,10 @@ This cookbook documents 692 public Croco Problem codes. The deterministic JSON r
 | [`framework-config/invalid-boolean-env`](#framework-config-invalid-boolean-env)                                                       | ValidationError       |    422 | not-retryable | public        | active    |       1 |
 | [`framework-config/runtime-env-preset-boundary`](#framework-config-runtime-env-preset-boundary)                                       | ValidationError       |    422 | not-retryable | public        | active    |       1 |
 | [`framework-context/circular-dependency`](#framework-context-circular-dependency)                                                     | InternalServerError   |    500 | conditional   | operator-only | active    |       1 |
+| [`framework-context/container-scope-disposal-failed`](#framework-context-container-scope-disposal-failed)                             | InternalServerError   |    500 | conditional   | operator-only | active    |       1 |
 | [`framework-context/container-scope-disposed`](#framework-context-container-scope-disposed)                                           | InternalServerError   |    500 | conditional   | operator-only | active    |       1 |
+| [`framework-context/container-scope-rollback-failed`](#framework-context-container-scope-rollback-failed)                             | InternalServerError   |    500 | conditional   | operator-only | active    |       1 |
+| [`framework-context/container-scope-snapshot-unavailable`](#framework-context-container-scope-snapshot-unavailable)                   | InternalServerError   |    500 | conditional   | operator-only | active    |       1 |
 | [`framework-context/context-middleware-execution-error`](#framework-context-context-middleware-execution-error)                       | InternalServerError   |    500 | conditional   | operator-only | active    |       1 |
 | [`framework-context/di-resolution-failed`](#framework-context-di-resolution-failed)                                                   | InternalServerError   |    500 | conditional   | operator-only | active    |       1 |
 | [`framework-context/di-scope-mismatch`](#framework-context-di-scope-mismatch)                                                         | InternalServerError   |    500 | conditional   | operator-only | active    |       1 |
@@ -5064,6 +5067,24 @@ Sources:
 
 - `packages/framework-context/src/libs/problems/CircularDependencyProblem.ts:7:3` (problem-class)
 
+<a id="framework-context-container-scope-disposal-failed"></a>
+
+## `framework-context/container-scope-disposal-failed`
+
+- Category: `InternalServerError`
+- HTTP status: `500` Internal Server Error
+- Retryability: `conditional`
+- Redaction policy: `operator-only`
+- Lifecycle: `active`
+- Cause: Croco or an upstream dependency failed after accepting the request.
+- User action: Retry later only when the operation is idempotent or the caller owns retry safety.
+- Operator action: Use traces, logs, and upstream diagnostics to isolate the failing boundary.
+- Telemetry: `croco.problem.error` (error) with `problem.code`, `problem.category`, `problem.status`
+
+Sources:
+
+- `packages/framework-context/src/libs/Container.ts:212:13` (problem-factory)
+
 <a id="framework-context-container-scope-disposed"></a>
 
 ## `framework-context/container-scope-disposed`
@@ -5080,7 +5101,43 @@ Sources:
 
 Sources:
 
-- `packages/framework-context/src/libs/Container.ts:65:10` (problem-factory)
+- `packages/framework-context/src/libs/Container.ts:122:10` (problem-factory)
+
+<a id="framework-context-container-scope-rollback-failed"></a>
+
+## `framework-context/container-scope-rollback-failed`
+
+- Category: `InternalServerError`
+- HTTP status: `500` Internal Server Error
+- Retryability: `conditional`
+- Redaction policy: `operator-only`
+- Lifecycle: `active`
+- Cause: Croco or an upstream dependency failed after accepting the request.
+- User action: Retry later only when the operation is idempotent or the caller owns retry safety.
+- Operator action: Use traces, logs, and upstream diagnostics to isolate the failing boundary.
+- Telemetry: `croco.problem.error` (error) with `problem.code`, `problem.category`, `problem.status`
+
+Sources:
+
+- `packages/framework-context/src/libs/Container.ts:317:15` (problem-factory)
+
+<a id="framework-context-container-scope-snapshot-unavailable"></a>
+
+## `framework-context/container-scope-snapshot-unavailable`
+
+- Category: `InternalServerError`
+- HTTP status: `500` Internal Server Error
+- Retryability: `conditional`
+- Redaction policy: `operator-only`
+- Lifecycle: `active`
+- Cause: Croco or an upstream dependency failed after accepting the request.
+- User action: Retry later only when the operation is idempotent or the caller owns retry safety.
+- Operator action: Use traces, logs, and upstream diagnostics to isolate the failing boundary.
+- Telemetry: `croco.problem.error` (error) with `problem.code`, `problem.category`, `problem.status`
+
+Sources:
+
+- `packages/framework-context/src/libs/Container.ts:335:13` (problem-factory)
 
 <a id="framework-context-context-middleware-execution-error"></a>
 
@@ -5242,7 +5299,7 @@ Sources:
 
 Sources:
 
-- `packages/framework-context/src/libs/Container.ts:1705:13` (problem-factory)
+- `packages/framework-context/src/libs/Container.ts:2057:13` (problem-factory)
 
 <a id="framework-context-runtime-inspector-invalid-configuration"></a>
 
@@ -11452,7 +11509,7 @@ Sources:
 
 Sources:
 
-- `packages/testing/src/libs/TestKernel.ts:189:5` (problem-constructor)
+- `packages/testing/src/libs/TestKernel.ts:192:5` (problem-constructor)
 
 <a id="testing-test-kernel-disposed"></a>
 
@@ -11470,7 +11527,7 @@ Sources:
 
 Sources:
 
-- `packages/testing/src/libs/TestKernel.ts:217:5` (problem-constructor)
+- `packages/testing/src/libs/TestKernel.ts:220:5` (problem-constructor)
 
 <a id="testing-test-kernel-leak"></a>
 
@@ -11488,7 +11545,7 @@ Sources:
 
 Sources:
 
-- `packages/testing/src/libs/TestKernel.ts:227:5` (problem-constructor)
+- `packages/testing/src/libs/TestKernel.ts:230:5` (problem-constructor)
 
 <a id="testing-test-kernel-outbound-call"></a>
 
@@ -11524,7 +11581,7 @@ Sources:
 
 Sources:
 
-- `packages/testing/src/libs/TestKernel.ts:238:5` (problem-constructor)
+- `packages/testing/src/libs/TestKernel.ts:241:5` (problem-constructor)
 
 <a id="testing-test-kernel-resource-not-found"></a>
 
@@ -11542,7 +11599,7 @@ Sources:
 
 Sources:
 
-- `packages/testing/src/libs/TestKernel.ts:254:5` (problem-constructor)
+- `packages/testing/src/libs/TestKernel.ts:257:5` (problem-constructor)
 
 <a id="testing-test-kernel-resource-registration"></a>
 
@@ -11560,7 +11617,7 @@ Sources:
 
 Sources:
 
-- `packages/testing/src/libs/TestKernel.ts:267:5` (problem-constructor)
+- `packages/testing/src/libs/TestKernel.ts:270:5` (problem-constructor)
 
 <a id="testing-test-kernel-validation-policy"></a>
 
@@ -11578,7 +11635,7 @@ Sources:
 
 Sources:
 
-- `packages/testing/src/libs/TestKernel.ts:176:5` (problem-constructor)
+- `packages/testing/src/libs/TestKernel.ts:179:5` (problem-constructor)
 
 <a id="testing-test-runtime-configuration"></a>
 
