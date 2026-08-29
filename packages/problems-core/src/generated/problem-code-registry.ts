@@ -5702,7 +5702,7 @@ export const CROCO_PROBLEM_CODE_REGISTRY = {
       sources: [
         {
           file: "packages/engagement-core/src/libs/EngagementService.ts",
-          line: 495,
+          line: 502,
           column: 5,
           kind: "problem-constructor",
         },
@@ -5827,7 +5827,7 @@ export const CROCO_PROBLEM_CODE_REGISTRY = {
       sources: [
         {
           file: "packages/engagement-core/src/libs/EngagementService.ts",
-          line: 416,
+          line: 420,
           column: 5,
           kind: "problem-constructor",
         },
@@ -5860,7 +5860,7 @@ export const CROCO_PROBLEM_CODE_REGISTRY = {
       sources: [
         {
           file: "packages/engagement-core/src/libs/EngagementService.ts",
-          line: 430,
+          line: 435,
           column: 5,
           kind: "problem-constructor",
         },
@@ -5891,7 +5891,7 @@ export const CROCO_PROBLEM_CODE_REGISTRY = {
       sources: [
         {
           file: "packages/engagement-core/src/libs/EngagementService.ts",
-          line: 405,
+          line: 408,
           column: 5,
           kind: "problem-constructor",
         },
@@ -5923,7 +5923,7 @@ export const CROCO_PROBLEM_CODE_REGISTRY = {
       sources: [
         {
           file: "packages/engagement-core/src/libs/EngagementService.ts",
-          line: 449,
+          line: 455,
           column: 5,
           kind: "problem-constructor",
         },
@@ -6144,7 +6144,7 @@ export const CROCO_PROBLEM_CODE_REGISTRY = {
       sources: [
         {
           file: "packages/engagement-core/src/libs/EngagementService.ts",
-          line: 441,
+          line: 446,
           column: 5,
           kind: "problem-constructor",
         },
@@ -6177,7 +6177,7 @@ export const CROCO_PROBLEM_CODE_REGISTRY = {
       sources: [
         {
           file: "packages/engagement-core/src/libs/EngagementService.ts",
-          line: 469,
+          line: 476,
           column: 5,
           kind: "problem-constructor",
         },
