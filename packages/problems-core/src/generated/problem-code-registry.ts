@@ -5482,7 +5482,7 @@ export const CROCO_PROBLEM_CODE_REGISTRY = {
       sources: [
         {
           file: "packages/desktop-codegen/src/libs/generateDesktopRendererClients.ts",
-          line: 20,
+          line: 21,
           column: 5,
           kind: "problem-constructor",
         },

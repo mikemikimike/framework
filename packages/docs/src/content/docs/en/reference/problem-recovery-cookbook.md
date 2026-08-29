@@ -3875,7 +3875,7 @@ Sources:
 
 Sources:
 
-- `packages/desktop-codegen/src/libs/generateDesktopRendererClients.ts:20:5` (problem-constructor)
+- `packages/desktop-codegen/src/libs/generateDesktopRendererClients.ts:21:5` (problem-constructor)
 
 <a id="diagnostics-core-duplicate-provider"></a>
 
