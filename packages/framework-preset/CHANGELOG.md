@@ -1,5 +1,15 @@
 # @croco/framework-preset
 
+## 0.1.0
+
+### Minor Changes
+
+- 48d775c: Allow presets to override individual output fields while preserving the remaining output configuration.
+
+### Patch Changes
+
+- b278729: - fix: block critical test tooling advisories
+
 ## 0.0.4
 
 ### Patch Changes

@@ -1,0 +1,122 @@
+[
+  {
+    "sourcePath": "packages/create-croco-app/templates/saas/apps/api-server/src/tests/ContractFuzz.spec.ts",
+    "sourceDigest": "4fa69822403f214bd9939abf90a6dee37ca4683a4eddc3413e38a68090f05857",
+    "generatedPath": "apps/api-server/src/tests/ContractFuzz.spec.ts",
+    "generatedDigest": "4fa69822403f214bd9939abf90a6dee37ca4683a4eddc3413e38a68090f05857",
+    "inventoryDigest": "0e515a7a6b6de24fe10c9fe623636f17fa43ca964465d1691f3f90fd15c792ec",
+    "commandId": "create-croco-app"
+  },
+  {
+    "sourcePath": "packages/create-croco-app/templates/saas/apps/api-server/src/tests/ExecutableAssurance.spec.ts",
+    "sourceDigest": "d51b52d8f81408f6d977d1b47c70db06e33e7c51c58abca498159add434c4bea",
+    "generatedPath": "apps/api-server/src/tests/ExecutableAssurance.spec.ts",
+    "generatedDigest": "d51b52d8f81408f6d977d1b47c70db06e33e7c51c58abca498159add434c4bea",
+    "inventoryDigest": "0e515a7a6b6de24fe10c9fe623636f17fa43ca964465d1691f3f90fd15c792ec",
+    "commandId": "create-croco-app"
+  },
+  {
+    "sourcePath": "packages/create-croco-app/templates/saas/apps/api-server/src/tests/FileBillableUsageJournal.spec.ts",
+    "sourceDigest": "07df8984f11c6241f5e5bb577a54431fd55fc2569b996aabfcab6f664e9a7d4a",
+    "generatedPath": "apps/api-server/src/tests/FileBillableUsageJournal.spec.ts",
+    "generatedDigest": "07df8984f11c6241f5e5bb577a54431fd55fc2569b996aabfcab6f664e9a7d4a",
+    "inventoryDigest": "0e515a7a6b6de24fe10c9fe623636f17fa43ca964465d1691f3f90fd15c792ec",
+    "commandId": "create-croco-app"
+  },
+  {
+    "sourcePath": "packages/create-croco-app/templates/saas/apps/api-server/src/tests/FileUsageBillingGateway.spec.ts",
+    "sourceDigest": "fc829942e268a949ab46ba0ea64981f58c8822f2c0a64a70a7ecac371e97de1e",
+    "generatedPath": "apps/api-server/src/tests/FileUsageBillingGateway.spec.ts",
+    "generatedDigest": "fc829942e268a949ab46ba0ea64981f58c8822f2c0a64a70a7ecac371e97de1e",
+    "inventoryDigest": "0e515a7a6b6de24fe10c9fe623636f17fa43ca964465d1691f3f90fd15c792ec",
+    "commandId": "create-croco-app"
+  },
+  {
+    "sourcePath": "packages/create-croco-app/templates/saas/apps/api-server/src/tests/ProviderProfileEnv.spec.ts",
+    "sourceDigest": "4ee081eb699c71d98edd12aad7f835233d676796dbeab280573e2c326149d7ef",
+    "generatedPath": "apps/api-server/src/tests/ProviderProfileEnv.spec.ts",
+    "generatedDigest": "4ee081eb699c71d98edd12aad7f835233d676796dbeab280573e2c326149d7ef",
+    "inventoryDigest": "0e515a7a6b6de24fe10c9fe623636f17fa43ca964465d1691f3f90fd15c792ec",
+    "commandId": "create-croco-app"
+  },
+  {
+    "sourcePath": "packages/create-croco-app/templates/saas/apps/api-server/src/tests/SaasDemo.spec.ts",
+    "sourceDigest": "ca2a2156d06ff967531ad81bfacd273659f719ad36757548d3447b68a251bef7",
+    "generatedPath": "apps/api-server/src/tests/SaasDemo.spec.ts",
+    "generatedDigest": "ca2a2156d06ff967531ad81bfacd273659f719ad36757548d3447b68a251bef7",
+    "inventoryDigest": "0e515a7a6b6de24fe10c9fe623636f17fa43ca964465d1691f3f90fd15c792ec",
+    "commandId": "create-croco-app"
+  },
+  {
+    "sourcePath": "packages/create-croco-app/templates/spa-be-split/apps/api-server/src/tests/app.spec.ts",
+    "sourceDigest": "bb0c8b92f72276b8c10c52736751d992863e3755a16cf3bb72e7ca772e504505",
+    "generatedPath": "apps/api-server/src/tests/app.spec.ts",
+    "generatedDigest": "bb0c8b92f72276b8c10c52736751d992863e3755a16cf3bb72e7ca772e504505",
+    "inventoryDigest": "0e515a7a6b6de24fe10c9fe623636f17fa43ca964465d1691f3f90fd15c792ec",
+    "commandId": "create-croco-app"
+  },
+  {
+    "sourcePath": "packages/create-croco-app/templates/spa-be-split/apps/console-web/src/tests/ProblemNotice.spec.tsx",
+    "sourceDigest": "ed8ad299e749dc3da9404633206fe5f0e6bda4d7777d31edffecf80db79b825e",
+    "generatedPath": "apps/console-web/src/tests/ProblemNotice.spec.tsx",
+    "generatedDigest": "ed8ad299e749dc3da9404633206fe5f0e6bda4d7777d31edffecf80db79b825e",
+    "inventoryDigest": "0e515a7a6b6de24fe10c9fe623636f17fa43ca964465d1691f3f90fd15c792ec",
+    "commandId": "create-croco-app"
+  },
+  {
+    "sourcePath": "packages/create-croco-app/templates/admin-console/apps/api-server/src/tests/AdminConsole.spec.ts",
+    "sourceDigest": "13321e2f0e1df3e214dcdc4a04c53fed1f46055d029171b5687dfd83776371f1",
+    "generatedPath": "apps/api-server/src/tests/AdminConsole.spec.ts",
+    "generatedDigest": "13321e2f0e1df3e214dcdc4a04c53fed1f46055d029171b5687dfd83776371f1",
+    "inventoryDigest": "0e515a7a6b6de24fe10c9fe623636f17fa43ca964465d1691f3f90fd15c792ec",
+    "commandId": "create-croco-app"
+  },
+  {
+    "sourcePath": "packages/create-croco-app/templates/admin-console/apps/api-server/src/tests/CreditOperations.spec.ts",
+    "sourceDigest": "38ba6fcb9689c123cdbaa2a788db93ec4f260cb7d616ccae38cd69037b8c53ff",
+    "generatedPath": "apps/api-server/src/tests/CreditOperations.spec.ts",
+    "generatedDigest": "38ba6fcb9689c123cdbaa2a788db93ec4f260cb7d616ccae38cd69037b8c53ff",
+    "inventoryDigest": "0e515a7a6b6de24fe10c9fe623636f17fa43ca964465d1691f3f90fd15c792ec",
+    "commandId": "create-croco-app"
+  },
+  {
+    "sourcePath": "packages/create-croco-app/templates/base-ddd/libs/shared/utils-env/src/tests/createEnv.spec.ts",
+    "sourceDigest": "9d3d22f9fb94a4d62588508a524fc7a6e8e4981183477b14a6e0e9ac844a5072",
+    "generatedPath": "libs/shared/utils-env/src/tests/createEnv.spec.ts",
+    "generatedDigest": "9d3d22f9fb94a4d62588508a524fc7a6e8e4981183477b14a6e0e9ac844a5072",
+    "inventoryDigest": "0e515a7a6b6de24fe10c9fe623636f17fa43ca964465d1691f3f90fd15c792ec",
+    "commandId": "create-croco-app"
+  },
+  {
+    "sourcePath": "packages/create-croco-app/templates/spa-be-split/tests/journeys/create-user.spec.ts",
+    "sourceDigest": "e1a4f5fafad7c7f8b95e24d750a13ab7a4a4780b8a43d54cb2368f43c1ad85b0",
+    "generatedPath": "tests/journeys/create-user.spec.ts",
+    "generatedDigest": "e1a4f5fafad7c7f8b95e24d750a13ab7a4a4780b8a43d54cb2368f43c1ad85b0",
+    "inventoryDigest": "0e515a7a6b6de24fe10c9fe623636f17fa43ca964465d1691f3f90fd15c792ec",
+    "commandId": "create-croco-app"
+  },
+  {
+    "sourcePath": "packages/create-croco-app/templates/spa-be-split/tests/journeys/problem-rendering.spec.ts",
+    "sourceDigest": "5f62d47bb765e2dd3ca6a1e022f371722e9f604e4a328dc0ac7e164f900326ad",
+    "generatedPath": "tests/journeys/problem-rendering.spec.ts",
+    "generatedDigest": "5f62d47bb765e2dd3ca6a1e022f371722e9f604e4a328dc0ac7e164f900326ad",
+    "inventoryDigest": "0e515a7a6b6de24fe10c9fe623636f17fa43ca964465d1691f3f90fd15c792ec",
+    "commandId": "create-croco-app"
+  },
+  {
+    "sourcePath": "packages/create-croco-app/templates/admin-console/tests/journeys/plan-release.spec.ts",
+    "sourceDigest": "8902ca5e62b8347b1d6fb4d9b75fcad8bc0c6be56843ffc3981db8b978ae2df5",
+    "generatedPath": "tests/journeys/plan-release.spec.ts",
+    "generatedDigest": "8902ca5e62b8347b1d6fb4d9b75fcad8bc0c6be56843ffc3981db8b978ae2df5",
+    "inventoryDigest": "0e515a7a6b6de24fe10c9fe623636f17fa43ca964465d1691f3f90fd15c792ec",
+    "commandId": "create-croco-app"
+  },
+  {
+    "sourcePath": "packages/create-croco-app/templates/ai-saas/apps/api-server/src/tests/AiSaas.spec.ts",
+    "sourceDigest": "e10277da9faa71c257cba16835558a8885e2a656689dd82c07038f6b40b41300",
+    "generatedPath": "apps/api-server/src/tests/AiSaas.spec.ts",
+    "generatedDigest": "e10277da9faa71c257cba16835558a8885e2a656689dd82c07038f6b40b41300",
+    "inventoryDigest": "0e515a7a6b6de24fe10c9fe623636f17fa43ca964465d1691f3f90fd15c792ec",
+    "commandId": "create-croco-app"
+  }
+]

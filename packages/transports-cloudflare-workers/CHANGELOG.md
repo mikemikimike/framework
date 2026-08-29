@@ -1,5 +1,67 @@
 # @croco/transports-cloudflare-workers
 
+## 0.0.5
+
+### Patch Changes
+
+- b278729: - fix: block critical test tooling advisories
+- 26f4b9e: Expose request cancellation signals through runtime context and keep abort-signal capabilities aligned with adapter support.
+- 8522b0c: Keep default package tests deterministic while exposing integration, published-package, and live-resource verification through explicit test lanes.
+- Updated dependencies [8214d67]
+- Updated dependencies [5a7fe34]
+- Updated dependencies [f3709a6]
+- Updated dependencies [98001e1]
+- Updated dependencies [b278729]
+- Updated dependencies [8bb215f]
+- Updated dependencies [cb36e68]
+- Updated dependencies [26f4b9e]
+- Updated dependencies [00bfe50]
+- Updated dependencies [13f74d8]
+- Updated dependencies [d2e17ce]
+- Updated dependencies [7df16bb]
+- Updated dependencies [3648511]
+- Updated dependencies [f11142a]
+- Updated dependencies [ab4453f]
+- Updated dependencies [8522b0c]
+- Updated dependencies [b875cea]
+- Updated dependencies [06b597e]
+- Updated dependencies [a513c78]
+- Updated dependencies [ba6ba75]
+- Updated dependencies [a4eacbf]
+- Updated dependencies [d52f81f]
+- Updated dependencies [b228e78]
+- Updated dependencies [eed5e70]
+- Updated dependencies [afb8544]
+- Updated dependencies [7caa3ea]
+- Updated dependencies [54f61ee]
+- Updated dependencies [1786455]
+- Updated dependencies [68eb95a]
+- Updated dependencies [0ee816f]
+- Updated dependencies [e3bb85e]
+- Updated dependencies [1c843a5]
+- Updated dependencies [c1dc054]
+- Updated dependencies [a8d733b]
+- Updated dependencies [20cb828]
+- Updated dependencies [efb33f9]
+- Updated dependencies [157089a]
+- Updated dependencies [1910ff9]
+- Updated dependencies [f2798d2]
+- Updated dependencies [e745cc9]
+- Updated dependencies [f2094bc]
+- Updated dependencies [c5eee6e]
+- Updated dependencies [90133b3]
+- Updated dependencies [a2760e3]
+- Updated dependencies [e97f694]
+- Updated dependencies [ab51ace]
+- Updated dependencies [5575357]
+- Updated dependencies [524f00c]
+- Updated dependencies [c11a9b4]
+- Updated dependencies [5e64d94]
+- Updated dependencies [7f7ccee]
+- Updated dependencies [a8bc534]
+- Updated dependencies [1a209ad]
+  - @croco/transports-http@0.1.0
+
 ## 0.0.4
 
 ### Patch Changes

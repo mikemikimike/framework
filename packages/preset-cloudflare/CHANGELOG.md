@@ -1,5 +1,15 @@
 # @croco/preset-cloudflare
 
+## 0.0.5
+
+### Patch Changes
+
+- b278729: - fix: block critical test tooling advisories
+- e90e7bc: Enforce deterministic compatibility snapshots for every published export subpath, including conditional code targets and manifest-only assets.
+- Updated dependencies [b278729]
+- Updated dependencies [48d775c]
+  - @croco/framework-preset@0.1.0
+
 ## 0.0.4
 
 ### Patch Changes
