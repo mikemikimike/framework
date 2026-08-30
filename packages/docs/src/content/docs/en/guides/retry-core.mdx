@@ -1,0 +1,158 @@
+---
+title: Retry & Circuit Breaker
+description: Resilient HTTP requests and operation retries with Circuit Breaker pattern
+---
+
+## Installation
+
+```bash
+pnpm add @croco/retry-core
+```
+
+## Features
+
+- **@Retryable Decorator**: Automatically retry failed methods
+- **Circuit Breaker**: Prevent cascading failures with state management (Open/Closed/Half-Open)
+- **Backoff Strategies**: Exponential, Fixed, NoBackoff policies
+- **Lambda Support**: Time-aware retries (stop before timeout)
+- **Monitoring**: Integration with OpenTelemetry for tracing and metrics
+
+Retry behavior follows Croco's shared [Failure Semantics](/en/guides/failure-semantics/) contract.
+By default, `InternalServerError` and `TooManyRequests` Problems are retryable, client/domain
+Problems are terminal, and timeout/circuit control failures remain typed Problems instead of generic
+errors.
+
+## Usage
+
+### Using the Decorator
+
+The `@Retryable` decorator is the easiest way to add retry logic to your methods.
+
+```typescript typecheck
+import { Retryable } from "@croco/retry-core";
+
+type Data = { value: string } | { cached: true };
+
+class Service {
+  private readonly api = {
+    async get(_path: string): Promise<Data> {
+      return { value: "fresh" };
+    },
+  };
+
+  @Retryable({
+    maxAttempts: 3,
+    backoff: { delay: 1000, multiplier: 2 },
+    recover: "fallback", // Optional recovery method name
+  })
+  async fetchData(): Promise<Data> {
+    return await this.api.get("/data");
+  }
+
+  // Optional recovery method
+  async fallback(error: Error): Promise<Data> {
+    console.warn("All retries failed", error);
+    return { cached: true };
+  }
+}
+```
+
+### Using RetryTemplate
+
+For programmatic control, use `RetryTemplate`.
+
+```typescript typecheck
+import { RetryTemplate } from "@croco/retry-core";
+
+async function riskyOperation(): Promise<string> {
+  return "value";
+}
+
+const template = new RetryTemplate({
+  maxAttempts: 3,
+  backoff: { delay: 500 },
+});
+
+async function runWithRetry(): Promise<string> {
+  return await template.execute(
+    async (ctx) => {
+      // Risky operation
+      return await riskyOperation();
+    },
+    async (ctx) => {
+      // Recovery callback (optional)
+      return "fallback-value";
+    },
+  );
+}
+
+void runWithRetry();
+```
+
+### Circuit Breaker Configuration
+
+Combine circuit breaker pattern with retries to prevent system overload.
+
+```typescript typecheck
+import { CircuitBreaker, CircuitBreakerRetryTemplate, RetryTemplate } from "@croco/retry-core";
+
+const externalService = {
+  async call(): Promise<string> {
+    return "response";
+  },
+};
+
+const template = new CircuitBreakerRetryTemplate(
+  new CircuitBreaker({
+    circuitId: "api-service",
+    failureThreshold: 5,
+    openDuration: 30000,
+  }),
+  new RetryTemplate({ maxAttempts: 3 }),
+);
+
+async function callExternalService(): Promise<void> {
+  try {
+    const result = await template.execute(async () => {
+      return await externalService.call();
+    });
+    console.log(result);
+  } catch (error) {
+    // Handle CircuitBreakerOpenException or RetryExhaustedException
+    if (error instanceof Error) {
+      console.error(error.message);
+    }
+  }
+}
+
+void callExternalService();
+```
+
+### Lambda Timeout Protection
+
+Automatically stop retrying before AWS Lambda times out.
+
+```typescript typecheck
+import { LambdaTimeoutGuard, runWithLambdaContext, type LambdaContext } from "@croco/retry-core";
+
+type ApiGatewayEvent = {
+  body?: string;
+};
+
+async function processEvent(event: ApiGatewayEvent): Promise<{ ok: boolean; body?: string }> {
+  return { ok: true, body: event.body };
+}
+
+export const handler = async (
+  event: ApiGatewayEvent,
+  context: LambdaContext,
+): Promise<{ ok: boolean; body?: string }> => {
+  return await runWithLambdaContext(context, async () => {
+    const guard = new LambdaTimeoutGuard({ reserveTimeMs: 500 });
+
+    guard.checkTimeout(200);
+
+    return await processEvent(event);
+  });
+};
+```

@@ -1,0 +1,62 @@
+{
+  "name": "@croco/auth-drizzle",
+  "version": "0.0.4",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/croco-dev/framework.git",
+    "directory": "packages/auth-drizzle"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "commonjs",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.mjs",
+        "require": "./dist/index.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --minify --clean --dts",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint .",
+    "test": "vitest run --exclude src/tests/DrizzleApiKeyStore.postgres.spec.ts",
+    "test:live": "vitest run src/tests/DrizzleApiKeyStore.postgres.spec.ts"
+  },
+  "dependencies": {
+    "@croco/auth-core": "workspace:*",
+    "@croco/framework-context": "workspace:*",
+    "@croco/problems-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@croco/testing": "workspace:*",
+    "@croco/tx-drizzle": "workspace:*",
+    "@types/better-sqlite3": "7.6.13",
+    "@types/node": "^22",
+    "@types/pg": "^8.15.6",
+    "better-sqlite3": "^11.0.0",
+    "drizzle-orm": "catalog:",
+    "pg": "^8.20.0",
+    "tsup": "8.5.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.8"
+  },
+  "peerDependencies": {
+    "drizzle-orm": "catalog:"
+  }
+}

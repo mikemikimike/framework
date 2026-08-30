@@ -1,0 +1,43 @@
+{
+  "snapshotVersion": "croco.graphql-contract.snapshot.v2",
+  "sdl": "type Query {\n  health: String!\n  protectedHealth: String!\n}\n",
+  "operationCount": 2,
+  "resolverCount": 1,
+  "operations": [
+    {
+      "kind": "query",
+      "name": "health",
+      "type": "String!",
+      "args": []
+    },
+    {
+      "kind": "query",
+      "name": "protectedHealth",
+      "type": "String!",
+      "args": []
+    }
+  ],
+  "resolvers": [
+    {
+      "resolverName": "HealthResolver",
+      "diScope": null,
+      "methods": [
+        {
+          "methodName": "health",
+          "guards": [],
+          "interceptors": [],
+          "roles": [],
+          "problems": []
+        },
+        {
+          "methodName": "protectedHealth",
+          "guards": [],
+          "interceptors": [],
+          "roles": [],
+          "problems": []
+        }
+      ]
+    }
+  ],
+  "diagnostics": []
+}

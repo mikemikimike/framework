@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "audit": {
+    "ignoreGhsas": [
+      {
+        "id": "GHSA-f88m-g3jw-g9cj",
+        "owner": "kang-heewon",
+        "reason": "Generated Next.js 15.5.21 templates constrain their optional sharp dependency to the vulnerable 0.34 line; retain compatibility while the template migration to Next 16 and sharp 0.35 is reviewed.",
+        "reviewBy": "2026-08-31"
+      }
+    ]
+  },
+  "secretScan": {
+    "gitleaks": {
+      "configPath": ".gitleaks.toml",
+      "allowlists": [
+        {
+          "kind": "path",
+          "value": "(^|/)packages/[^/]+/src/tests/.*\\.spec\\.ts$",
+          "owner": "kang-heewon",
+          "reason": "Test fixtures use dummy API and idempotency key strings under package test files; production source remains scanned.",
+          "reviewBy": "2027-01-31"
+        }
+      ],
+      "ignoreFingerprints": [
+        {
+          "fingerprint": "09c1014cbcad324bec051e823b85f0f313cb986b:.sisyphus/evidence/task-9-audit.json:generic-api-key:4540",
+          "owner": "kang-heewon",
+          "reason": "Historical planning evidence artifact in git history triggers generic-api-key detection; current source tree does not include the artifact and the exact fingerprint is tracked for future history-cleanup review.",
+          "reviewBy": "2026-10-31"
+        }
+      ]
+    },
+    "generatedTemplates": {
+      "allowlists": []
+    }
+  }
+}

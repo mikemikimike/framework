@@ -1,0 +1,197 @@
+# {{projectName}}
+
+Croco SaaS Golden Path baseline입니다. 생성 직후 tenant, membership, invitation, auth/RBAC, access, billing, metering, entitlements, AI usage governance, lifecycle retention actions, background jobs, health, diagnostics 흐름을 한 번에 검증할 수 있습니다.
+
+## Quickstart
+
+```bash
+pnpm install
+pnpm demo:smoke
+```
+
+`demo:smoke`는 REST contract graph를 검사하고, generated client를 만든 뒤, SaaS demo flow를 실행합니다.
+CLI smoke는 서버를 시작하지 않으며, in-memory provider profile만 사용합니다.
+`pnpm profile:check`도 함께 실행되어 생성된 provider profile, tenant model manifest/schema/playbook, 타입 소스가 drift 없이 맞는지 확인합니다.
+
+생성 workspace는 Croco 저장소 전용 Oxlint plugin/config에 의존하지 않고 즉시 lint할 수 있도록 정확히 고정된 Biome toolchain을 사용합니다. `pnpm lint`로 전체 workspace를 검사합니다.
+
+## Operational Smoke
+
+```bash
+pnpm ops:smoke
+pnpm failure-drill:smoke
+```
+
+`ops:smoke`는 diagnostics를 token mode로 켜고 unauthenticated 요청이 `403`으로 거부되는지 확인한 뒤, `croco ops check` contract로 `/health`, `/ready`, `/diagnostics`를 검증합니다.
+`failure-drill:smoke`는 기존 credential-free failure catalog와 함께 provider 환경 누락, telemetry exporter 장애, DI provider/scope 오류, route validation, rate limit, auth verifier 장애, webhook signature 오류를 실제 public boundary에서 실행합니다. 각 drill은 안정적인 Problem/diagnostic code, response shape, provenance, recovery action이 없으면 실패하며 deterministic 결과를 `ci-reports/failure-drills/operational.json`, `ci-reports/failure-drills/operational.md`에 기록합니다.
+
+API bootstrap은 DI validation을 `warn`으로 켭니다. 이 preset은 선택한 provider profile을 수동 조립하지만 domain package barrel이 선택되지 않은 optional `@Component`도 등록하므로 전체-container `enforce`는 해당 optional provider까지 요구합니다. 부팅 경고와 `pnpm di:verify`의 root 기반 manifest를 함께 확인하고, production composition이 모든 등록 component를 제공하는 경우 `apps/api-server/src/app.ts`에서 `enforce`로 올리세요.
+
+## Usage Dashboard
+
+```bash
+pnpm exec croco generate usage-dashboard --no-page
+pnpm demo:scenario
+SAAS_DEMO_ENDPOINTS_ENABLED=true pnpm --filter {{scope}}/api-server dev
+curl -X POST http://localhost:3000/saas/demo/seed
+curl -H 'x-tenant-id: tenant_acme' http://localhost:3000/ops/usage
+```
+
+`croco generate usage-dashboard`는 `/ops/usage` API를 생성합니다. 이 SaaS preset은 API-only baseline이므로 `--no-page`를 사용합니다. 로컬 개발 서버에서 `/saas/demo/seed`를 호출하면 같은 runtime에 `x-tenant-id: tenant_acme` 또는 `?tenantId=tenant_acme`로 조회할 수 있는 tenant, immutable plan version, subscription, local usage, provider-accepted usage, delivery backlog, drift 상태가 준비됩니다.
+`pnpm demo:scenario`는 usage-dashboard API를 생성한 뒤 deterministic seed data와 dashboard read model을 함께 검증하고 `ci-reports/saas-golden-path/scenario.json`, `ci-reports/saas-golden-path/scenario.md`를 씁니다. Scenario는 generated `UsageDashboardRuntime`의 `createUsageDashboardService()` contract를 사용하므로 실행 전에 dashboard를 다시 생성합니다. Provider delivery가 pending이면 artifact와 dashboard가 같은 file-backed journal을 여는 recovery command `pnpm --dir apps/api-server demo:usage-recover`를 노출합니다.
+
+File-backed journal/provider는 credential-free recovery 증거를 위한 single-consumer demo fixture입니다. Production provider profile은 `RedisBillableUsageJournal`처럼 fenced claim과 원자적 transition을 제공하는 process-independent adapter를 사용해야 합니다.
+
+## Demo Flow
+
+```bash
+pnpm demo:seed
+pnpm demo:scenario
+```
+
+seed는 다음 순서로 실행됩니다.
+
+1. tenant 생성
+2. owner membership 생성
+3. link invitation 생성 및 member 가입
+4. RBAC 권한과 access tuple 확인
+5. checkout/account/subscription baseline 생성
+6. 포함 사용량을 stable event ID로 기록하고 provider에 전달
+7. overage 사용량을 로컬 commit한 뒤 provider 장애를 발생시켜 pending backlog와 성공한 request 결과를 확인
+8. 별도 Node recovery process에서 같은 file-backed journal을 다시 열어 pending delivery를 replay하고 accepted event의 duplicate acknowledgement가 provider 사용량을 늘리지 않는지 확인
+9. subscription과 entitlement가 같은 immutable `PlanVersionRef`를 해석하는지 확인
+10. seat quota 초과가 명시적으로 실패하는지 확인
+11. in-memory LLM 응답을 생성하고 prompt/completion/cost meter와 quota failure를 확인
+12. at-risk health signal을 lifecycle rule로 평가하고 CS follow-up action을 1회 emit
+13. billing-sync background job 실행 및 inspect
+14. health/diagnostics 상태 확인
+
+`demo:scenario`는 위 seed를 fresh credential-free runtime에 다시 실행하고 generated usage dashboard read model에서 `tenant_acme`, `team@v1`, active subscription, `api_requests` metered overage, provider accepted usage, zero drift/backlog convergence, `storage.gb` warning overage 상태를 확인합니다. 출력 artifact는 event ID, delivery outcome, backlog age/count, recovery command를 보존하고 timestamp, invitation token 같은 volatile field를 정규화하거나 제외합니다.
+
+## API Contract
+
+```bash
+pnpm contract:check
+pnpm contract:verify
+```
+
+컨트롤러 계약은 `apps/api-server/src/controllers/**/*.ts`에서 생성됩니다. 의도적인 계약 변경은 `contract:snapshot`으로 `contract-graph.snapshot.json`을 갱신하고 `codegen`으로 Project Map, `.croco/manifest`, `openapi.json`, `libs/shared/provider-rpc/src` fetch client를 갱신한 뒤 커밋합니다. CI에서는 `contract:verify` 또는 `ci:contracts`를 실행해 이 계약 산출물들의 drift를 쓰기 없이 검사합니다.
+
+Generated OpenAPI/RPC commands run strict ContractGraph schema checks by default and pass `--fail-on-diagnostics`, so strict Problem contract diagnostics block generated artifacts. `--compatibility-schemas` and `--compatibility-problems` are migration-only opt-outs for legacy routes, not generated app CI settings.
+
+`contract:verify`는 billable meter가 published plan의 provider meter에 연결되지 않았거나 usage-priced plan이 checkout-only provider를 선택하면 각각 `CROCO_BILLING_METER_UNBOUND`, `CROCO_BILLING_PROVIDER_CAPABILITY_MISSING` 진단으로 실패합니다.
+
+Artifact 책임은 다음과 같습니다.
+
+- `contract-graph.snapshot.json`: breaking change 기준선이므로 커밋합니다.
+- `contract-graph.coverage.json`: OpenAPI/RPC consumer coverage report입니다. CI/build에서 재생성하거나 감사용 산출물이 필요할 때 커밋합니다.
+- `.croco/manifest`: Project Map에서 파생된 inspectable manifest bundle입니다. `codegen`으로 갱신해 커밋하며, `contract:verify`는 drift만 검사합니다.
+- `.croco/build/di-graph.manifest.json`: API bootstrap에서 생성한 DI graph manifest입니다. 의도적으로 갱신할 때 `pnpm di:graph`를 실행하고, `pnpm di:verify`는 기존 DI graph와 Project Map 산출물을 변경하지 않은 채 검사합니다.
+- `openapi.json`: `contract:verify`의 drift 기준이므로 `codegen`으로 갱신해 커밋합니다.
+- `libs/shared/provider-rpc/src`: 앱 내부 generated client 산출물입니다. `codegen`이 생성하며 `contract:verify`는 현재 서버 계약과의 drift를 쓰기 없이 검사하고 typecheck합니다.
+
+## Demo Endpoint Safety
+
+`pnpm demo:smoke`와 `pnpm demo:seed`는 로컬 smoke 계약을 직접 실행합니다. HTTP demo endpoint(`/saas/demo/seed`, `/saas/demo/smoke`)는 기본적으로 닫혀 있습니다.
+
+로컬 개발 서버에서만 endpoint를 열려면 다음처럼 명시적으로 켭니다.
+
+```bash
+SAAS_DEMO_ENDPOINTS_ENABLED=true pnpm --filter {{scope}}/api-server dev
+```
+
+`NODE_ENV=production`에서는 `SAAS_DEMO_ENDPOINTS_ENABLED=true`가 있어도 demo endpoint가 열리지 않습니다.
+
+## Provider Profiles
+
+기본 smoke runtime profile은 `in-memory`입니다. 외부 credential 없이 tenant, membership, invitation, RBAC, access, billing, metering, entitlements, AI usage governance, health, diagnostics smoke 계약을 통과해야 합니다.
+
+```bash
+SAAS_PROVIDER_PROFILE=in-memory pnpm demo:smoke
+```
+
+생성 시 선택한 production provider profile은 다음 산출물로 고정됩니다.
+
+- `croco-saas-profile.manifest.json`: runtime target, package list, provider capability matrix, required env, smoke command 계약
+- `croco-tenant-model.manifest.json`: `single`, `org`, `workspace`, `shared-schema`, `rls-backed` tenant model 계약과 선택값
+- `croco-tenant-model.schema.json`: tenant model manifest schema
+- `.env.example`: real-provider opt-in smoke에 필요한 env 변수
+- `docs/provider-profile.md`: provider package, capability, deployment note
+- `docs/tenant-model-playbook.md`: schema/migration hints, unsafe migration warning, diagnostic code playbook
+- `docs/secrets-checklist.md`: 배포 전 secret/non-secret config checklist
+- `apps/api-server/src/generatedSaasProviderProfile.ts`: CI drift 검사용 타입 소스
+- `apps/api-server/src/generatedTenantModel.ts`: tenant model manifest/schema/playbook drift 검사용 타입 소스
+
+`croco-saas-profile.manifest.json`의 현재 public contract version은 `croco.saas-provider-profile/v1`입니다. v1 변경은 기존 field에 대해 additive여야 하며, field 제거/rename/semantic break는 새 `schemaVersion`, release note, migration guidance, `croco doctor` unsupported-version diagnostic을 함께 요구합니다. `pnpm profile:check`는 provider manifest, generated provider source, provider docs, tenant manifest, tenant schema, tenant playbook이 같은 metadata를 설명하는지 확인합니다.
+
+지원 production profile은 `saas-node-postgres`, `saas-cloudflare`, `saas-lambda`입니다. `pnpm demo:smoke`는 항상 zero-credential in-memory smoke이고, real provider preflight는 명시적으로 분리되어 있습니다.
+
+```bash
+pnpm profile:check
+pnpm failure-drill:smoke
+SAAS_PROVIDER_PROFILE=<generated-profile> pnpm profile:smoke:real
+SAAS_PROVIDER_PROFILE=<generated-profile> pnpm failure-drill:integration
+```
+
+`profile:smoke:real`은 실제 외부 provider를 호출하기 전에 manifest와 required env를 검사합니다. 누락된 값은 `CROCO_SAAS_PROFILE_ENV_MISSING` diagnostic으로 실패합니다.
+`failure-drill:integration`은 같은 real-provider preflight 경계를 사용하므로 credential이 준비된 환경에서만 명시적으로 실행합니다.
+
+## Tenant Models
+
+기본 tenant model은 `org`입니다. 생성 시 `--tenant-model single|org|workspace|shared-schema|rls-backed`로 명시할 수 있습니다.
+
+`pnpm profile:check`는 provider runtime과 tenant model이 호환되는지 함께 검사합니다. 예를 들어 `rls-backed`는 Postgres transaction boundary가 필요하므로 Node/Postgres profile에서만 통과하고, Cloudflare Workers 또는 Lambda profile과 조합되면 `CROCO_TENANT_MODEL_COMPATIBILITY_FAILED` diagnostic으로 실패합니다.
+
+`docs/tenant-model-playbook.md`에는 선택한 model의 required package/adapter/capability, schema hint, migration helper output, unsafe migration warning, diagnostic code가 포함됩니다. tenant isolation을 바꾸려면 `croco-tenant-model.manifest.json`, schema, playbook, generated source를 같은 변경으로 커밋해야 합니다.
+
+`croco-tenant-model.manifest.json`의 현재 public contract version은 `croco.tenant-model/v1`입니다. tenant manifest version 변경은 tenant model migration guidance와 함께 배포되어야 하며, provider profile이 링크한 tenant manifest가 지원되지 않는 version이면 `croco doctor`가 unsupported-version diagnostic으로 실패해야 합니다.
+
+Provider-backed profile seam은 기존 `drizzle-polar-upstash`와 신규 production profiles로 문서화되어 있습니다. 실제 adapter wiring을 추가할 때 다음 package와 env contract를 사용합니다.
+
+```bash
+pnpm add @croco/access-drizzle @croco/auth-drizzle @croco/entitlements-drizzle @croco/invitation-drizzle @croco/membership-drizzle @croco/metering-drizzle @croco/tx-drizzle drizzle-orm
+pnpm add @croco/billing-polar @polar-sh/sdk
+pnpm add @croco/metering-upstash @croco/ratelimit-upstash @croco/tasks-qstash @croco/triggers-qstash @upstash/redis @upstash/ratelimit @upstash/qstash
+```
+
+```bash
+DATABASE_URL=<croco-secret:DATABASE_URL>
+POLAR_ACCESS_TOKEN=<croco-secret:POLAR_ACCESS_TOKEN>
+POLAR_WEBHOOK_SECRET=<croco-secret:POLAR_WEBHOOK_SECRET>
+POLAR_PRODUCT_ID_TEAM=<croco-config:POLAR_PRODUCT_ID_TEAM>
+UPSTASH_REDIS_REST_URL=<croco-secret:UPSTASH_REDIS_REST_URL>
+UPSTASH_REDIS_REST_TOKEN=<croco-secret:UPSTASH_REDIS_REST_TOKEN>
+UPSTASH_QSTASH_TOKEN=<croco-secret:UPSTASH_QSTASH_TOKEN>
+UPSTASH_QSTASH_CURRENT_SIGNING_KEY=<croco-secret:UPSTASH_QSTASH_CURRENT_SIGNING_KEY>
+UPSTASH_QSTASH_NEXT_SIGNING_KEY=<croco-secret:UPSTASH_QSTASH_NEXT_SIGNING_KEY>
+SAAS_PROVIDER_PROFILE=drizzle-polar-upstash
+```
+
+Drizzle-backed domain storage maps to the existing domain adapters where available (`access`, `auth`, `entitlements`, `invitation`, `membership`, `metering`). Polar owns billing gateway/webhook boundaries. Upstash owns metering storage, rate limit state, task queues, and trigger delivery.
+
+Background job inspection is available through the operations routes:
+
+```bash
+croco jobs list --url http://localhost:3000/ops
+croco jobs show exec_1 --url http://localhost:3000/ops
+croco jobs logs exec_1 --url http://localhost:3000/ops
+croco jobs cancel exec_2 --url http://localhost:3000/ops --reason "operator stop"
+croco jobs replay exec_3 --url http://localhost:3000/ops --reason "provider restored"
+```
+
+`list`와 `show`는 failed/timed-out/retry-exhausted job처럼 operator attention이 필요한 상태를 발견하면 non-zero exit code를 반환합니다. `replay`는 원본 execution을 재사용하지 않고 `replayOf`가 원본 id를 가리키는 새 pending execution을 만들며, 원본 idempotency key를 복사하지 않습니다. 로컬 검증은 `pnpm jobs:smoke`로 실행합니다.
+
+## Validation
+
+```bash
+pnpm typecheck
+pnpm build
+pnpm test
+pnpm demo:smoke
+pnpm ops:smoke
+pnpm jobs:smoke
+pnpm failure-drill:smoke
+pnpm di:verify
+```
+
+이 preset은 실행 가능한 local/in-memory provider만 포함합니다. production auth provider, persistent storage migration, external billing webhook routing, provider-backed LLM adapter wiring, multi-region deployment 자동화는 명시적으로 포함하지 않습니다.

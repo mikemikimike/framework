@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "baselineEntryCount": 6,
+  "description": "Reviewed baseline for CROCO_STATIC_EMPTY_CATCH_RUNTIME_BOUNDARY. New production empty catch blocks must be converted or added with package/file/reason and owner and unexpired expiresOn metadata.",
+  "entries": [
+    {
+      "package": "@croco/cache-core",
+      "file": "packages/cache-core/src/libs/CacheInvalidationGraph.ts",
+      "line": 683,
+      "excerpt": "} catch {",
+      "reason": "Telemetry event delivery is best-effort and must not replace the cache invalidation outcome.",
+      "owner": "framework-error-handling",
+      "expiresOn": "2026-09-15"
+    },
+    {
+      "package": "@croco/cache-core",
+      "file": "packages/cache-core/src/libs/CacheInvalidationGraph.ts",
+      "line": 695,
+      "excerpt": "} catch {",
+      "reason": "Telemetry error reporting is best-effort and must not replace the original adapter failure evidence.",
+      "owner": "framework-error-handling",
+      "expiresOn": "2026-09-15"
+    },
+    {
+      "package": "@croco/framework-context",
+      "file": "packages/framework-context/src/libs/RuntimeInspector.ts",
+      "line": 590,
+      "excerpt": "} catch {",
+      "reason": "Runtime inspector failure reporters are optional instrumentation and must not affect application behavior.",
+      "owner": "framework-error-handling",
+      "expiresOn": "2026-09-30"
+    },
+    {
+      "package": "@croco/onboarding-core",
+      "file": "packages/onboarding-core/src/libs/OnboardingManager.ts",
+      "line": 104,
+      "excerpt": "} catch {",
+      "reason": "Analytics delivery is best-effort after onboarding state has already been persisted.",
+      "owner": "framework-error-handling",
+      "expiresOn": "2026-10-15"
+    },
+    {
+      "package": "@croco/testing",
+      "file": "packages/testing/src/libs/testing.ts",
+      "line": 233,
+      "excerpt": "} catch {",
+      "reason": "Best-effort test logger failure must not hide the original after-commit hook failure.",
+      "owner": "framework-error-handling",
+      "expiresOn": "2026-10-15"
+    },
+    {
+      "package": "@croco/transports-graphql",
+      "file": "packages/transports-graphql/src/libs/GraphQLServer.ts",
+      "line": 208,
+      "excerpt": "} catch {",
+      "reason": "Startup logging is optional and must not prevent the GraphQL server from resolving a successful listen callback.",
+      "owner": "framework-error-handling",
+      "expiresOn": "2026-10-29"
+    }
+  ]
+}

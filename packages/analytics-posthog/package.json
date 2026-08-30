@@ -1,0 +1,56 @@
+{
+  "name": "@croco/analytics-posthog",
+  "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/croco-dev/framework.git",
+    "directory": "packages/analytics-posthog"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.mjs",
+        "require": "./dist/index.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --minify --clean --dts",
+    "dev": "tsup src/index.ts --format cjs,esm --dts --watch",
+    "lint": "oxlint .",
+    "test:integration": "vitest run src/tests/Integration.spec.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@croco/analytics-core": "workspace:*",
+    "@croco/diagnostics-core": "workspace:*",
+    "@croco/framework-context": "workspace:*",
+    "@croco/framework-logger": "workspace:*",
+    "@croco/integrations-posthog": "workspace:*",
+    "@croco/problems-core": "workspace:*"
+  },
+  "devDependencies": {
+    "reflect-metadata": "^0.2.2",
+    "tsup": "^8.4.0",
+    "typescript": "^5.7.2",
+    "vitest": "4.1.8"
+  }
+}

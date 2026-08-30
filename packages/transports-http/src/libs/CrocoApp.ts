@@ -1,0 +1,768 @@
+import { existsSync, statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize, resolve, sep } from "node:path";
+import {
+  Container,
+  type Constructor,
+  getDeclaredComponentScope,
+  type ILogger,
+  LOGGER_TOKEN,
+  type RequestPipelineGraph,
+} from "@croco/framework-context";
+import { Logger } from "@croco/framework-logger";
+import { Problem, ProblemCategory, ProblemFactory } from "@croco/problems-core";
+import { extractRouteIR } from "@croco/protocols-core";
+import {
+  getControllerMeta,
+  getFilters,
+  getGuards,
+  getInterceptors,
+  getParamsMeta,
+  getPipes,
+} from "@croco/protocols-rest";
+import type { Http2Bindings, HttpBindings } from "@hono/node-server";
+import { type Context, Hono } from "hono";
+import { getMimeType } from "hono/utils/mime";
+import { CrocoLambdaAdapter, type LambdaHandlerOptions } from "./CrocoLambdaAdapter";
+import { CrocoRouteRegistrar } from "./CrocoRouteRegistrar";
+import {
+  DEV_INSPECTOR_ENDPOINT_PATH,
+  authorizeDevInspectorRequest,
+  resolveDevInspector,
+  resolveDevInspectorEndpointPolicy,
+} from "./devInspectorEndpoint";
+import { ErrorHandler } from "./ErrorHandler";
+import { HealthCheckRegistry } from "./HealthCheckRegistry";
+import { PipelineRunner } from "./PipelineRunner";
+import {
+  DIAGNOSTICS_ENDPOINT_PATH,
+  METRICS_ENDPOINT_PATH,
+  STANDARD_DIAGNOSTICS_ENDPOINT_PATH,
+  authorizeDiagnosticsRequest,
+  createOperationalMetricsResponse,
+  createDefaultDiagnosticsCollector,
+  resolveDiagnosticsEndpointPolicy,
+  sanitizeHealthCheckResult,
+  sanitizeDiagnosticsReport,
+} from "./operationalEndpoints";
+
+import {
+  hasSecurityMiddlewareCapability,
+  type SecurityMiddlewareCapability,
+  type SecurityMiddlewareExportName,
+} from "./middleware/SecurityMiddlewareMarker";
+import { type CompileOptions, RouteCompiler } from "./RouteCompiler";
+import { type RuntimeContextInit, withRuntimeContextEnv } from "./runtimeContext";
+import type {
+  AppConfig,
+  BootstrapValidationPolicy,
+  CompiledRoute,
+  LambdaHandler,
+  ListenOptions,
+  NodeRequestHandler,
+} from "./types";
+import type { NodeServerHandle } from "./types";
+type SecurityValidationMode = NonNullable<AppConfig["securityValidation"]>;
+type DiValidationMode = NonNullable<AppConfig["diValidation"]>;
+type HonoFetchExecutionContext = Parameters<Hono["fetch"]>[2];
+type FetchRuntimeOptions = {
+  env?: Record<string, unknown>;
+  executionContext?: HonoFetchExecutionContext;
+};
+type NodeServerEnv = HttpBindings | Http2Bindings;
+type DiBootstrapDiagnostic = {
+  readonly code: string;
+  readonly message: string;
+  readonly provider?: string;
+  readonly usages?: readonly string[];
+  readonly causeCode?: string;
+};
+
+type RequiredSecurityMiddleware = {
+  readonly capability: SecurityMiddlewareCapability;
+  readonly exportName: SecurityMiddlewareExportName;
+};
+
+const SECURITY_MIDDLEWARE_VALIDATION_CODE = "CROCO_HTTP_SECURITY_001";
+const LEGACY_SECURITY_MIDDLEWARE_VALIDATION_CODE = "transports-http/security-middleware-validation";
+const LEGACY_SECURITY_MIDDLEWARE_VALIDATION_PROBLEM = {
+  code: LEGACY_SECURITY_MIDDLEWARE_VALIDATION_CODE,
+  category: ProblemCategory.InternalServerError,
+} as const;
+
+const REQUIRED_SECURITY_MIDDLEWARES: readonly RequiredSecurityMiddleware[] = [
+  {
+    capability: "security-headers",
+    exportName: "securityHeadersMiddleware",
+  },
+  {
+    capability: "cors",
+    exportName: "corsMiddleware",
+  },
+  {
+    capability: "body-limit",
+    exportName: "bodyLimitMiddleware",
+  },
+  {
+    capability: "rate-limit",
+    exportName: "rateLimitHttpMiddleware",
+  },
+] as const;
+
+function createFetchRuntimeOptions(
+  env: Record<string, unknown> | undefined,
+  executionContext?: HonoFetchExecutionContext,
+): FetchRuntimeOptions {
+  const options: FetchRuntimeOptions = {};
+
+  if (env) {
+    options.env = env;
+  }
+  if (executionContext) {
+    options.executionContext = executionContext;
+  }
+
+  return options;
+}
+
+/**
+ * 컨트롤러를 컴파일해 Hono 앱, Lambda 핸들러, Node 서버로 실행하는 HTTP 애플리케이션입니다.
+ */
+export class CrocoApp {
+  private hono: Hono;
+  private readonly honoFetch: Hono["fetch"];
+  private explicitHeadHono: Hono;
+  private readonly explicitHeadHonoFetch: Hono["fetch"];
+  private readonly explicitHeadRouteMisses = new WeakMap<Request, number>();
+  private routes: CompiledRoute[] = [];
+  private booted = false;
+  private nodeStaticRoutesRegistered = false;
+  private routeRegistrar: CrocoRouteRegistrar;
+  private explicitHeadRouteRegistrar: CrocoRouteRegistrar;
+  private lambdaAdapter: CrocoLambdaAdapter;
+
+  constructor(
+    private readonly config: AppConfig,
+    private readonly logger: ILogger,
+    private readonly errorHandler: ErrorHandler,
+    private readonly healthCheckRegistry: HealthCheckRegistry,
+  ) {
+    this.hono = new Hono();
+    this.honoFetch = this.hono.fetch.bind(this.hono) as Hono["fetch"];
+    this.hono.fetch = ((request, env, executionContext) =>
+      this.dispatch(
+        request,
+        undefined,
+        createFetchRuntimeOptions(env as Record<string, unknown> | undefined, executionContext),
+      )) as Hono["fetch"];
+    this.explicitHeadHono = new Hono();
+    this.explicitHeadHonoFetch = this.explicitHeadHono.fetch.bind(
+      this.explicitHeadHono,
+    ) as Hono["fetch"];
+    this.routeRegistrar = new CrocoRouteRegistrar(
+      this.hono,
+      this.errorHandler,
+      this.config.middlewares ?? [],
+      this.logger,
+    );
+    this.explicitHeadRouteRegistrar = new CrocoRouteRegistrar(
+      this.explicitHeadHono,
+      this.errorHandler,
+      this.config.middlewares ?? [],
+      this.logger,
+    );
+    this.lambdaAdapter = new CrocoLambdaAdapter({
+      fetch: (request, env, executionContext) =>
+        this.dispatch(
+          request,
+          undefined,
+          createFetchRuntimeOptions(env as Record<string, unknown> | undefined, executionContext),
+        ),
+    });
+  }
+
+  private boot(options: CompileOptions = {}): void {
+    if (this.booted) return;
+
+    this.validateSecurityMiddlewareContract();
+    this.restoreControllerRegistrations();
+    const diValidationMode = this.validateDiBootstrapContract();
+
+    this.registerSystemRoutes();
+
+    const compiler = new RouteCompiler(
+      this.logger,
+      new PipelineRunner(this.errorHandler, this.logger),
+    );
+    this.routes = compiler.compile(this.config.controllers, {
+      ...options,
+      container:
+        options.container ??
+        createRouteCompileContainer({ allowImplicitConstruction: diValidationMode !== "enforce" }),
+      globalGuards: this.config.globalGuards,
+      globalInterceptors: this.config.globalInterceptors,
+      globalFilters: this.config.globalFilters,
+      globalPipes: this.config.globalPipes,
+    });
+
+    const explicitHeadRoutes = this.routes.filter((route) => route.method.toUpperCase() === "HEAD");
+
+    for (const route of explicitHeadRoutes) {
+      this.explicitHeadRouteRegistrar.register(route, { registerHeadAsGet: true });
+    }
+    this.explicitHeadHono.get("*", (c) => {
+      this.markExplicitHeadRouteMiss(c.req.raw);
+      return new Response(null, { status: 404 });
+    });
+
+    for (const route of this.routes) {
+      if (route.method.toUpperCase() !== "HEAD") {
+        this.routeRegistrar.register(route);
+      }
+    }
+
+    this.booted = true;
+  }
+
+  private restoreControllerRegistrations(): void {
+    for (const controller of this.config.controllers) {
+      const metadata = getControllerMeta(controller);
+      if (metadata === undefined || Container.getComponentMetadata(controller) !== undefined) {
+        continue;
+      }
+
+      Container.register(controller, getDeclaredComponentScope(controller) ?? "singleton");
+      if (metadata.sourceLocation) {
+        Container.setComponentSourceLocation(controller, {
+          file: metadata.sourceLocation.path,
+          ...(metadata.sourceLocation.line === undefined
+            ? {}
+            : { line: metadata.sourceLocation.line }),
+          ...(metadata.sourceLocation.column === undefined
+            ? {}
+            : { column: metadata.sourceLocation.column }),
+        });
+      }
+    }
+  }
+
+  private validateSecurityMiddlewareContract(): void {
+    const validationMode = this.getSecurityValidationMode();
+
+    if (validationMode === "off") {
+      return;
+    }
+
+    const middlewares = this.config.middlewares ?? [];
+    const missingMiddlewares = REQUIRED_SECURITY_MIDDLEWARES.filter(
+      (requiredMiddleware) =>
+        !middlewares.some((middleware) =>
+          hasSecurityMiddlewareCapability(middleware, requiredMiddleware.capability),
+        ),
+    );
+
+    if (missingMiddlewares.length === 0) {
+      return;
+    }
+
+    const middlewareList = missingMiddlewares.map(({ exportName }) => exportName).join(", ");
+    const message =
+      `Missing required security middleware: ${middlewareList}. ` +
+      "Add the required middleware or set securityValidation: 'off' (or unsafeSkipSecurityValidation: true) during migration.";
+
+    if (validationMode === "warn") {
+      this.logger.warn(message);
+      return;
+    }
+
+    throw ProblemFactory.internalServerError(SECURITY_MIDDLEWARE_VALIDATION_CODE, message, {
+      extensions: {
+        legacyCode: LEGACY_SECURITY_MIDDLEWARE_VALIDATION_PROBLEM.code,
+      },
+    });
+  }
+
+  private validateDiBootstrapContract(): DiValidationMode {
+    const validationMode = this.getDiValidationMode();
+
+    if (validationMode === "off") {
+      return validationMode;
+    }
+
+    const diagnostics = this.collectDiBootstrapDiagnostics();
+
+    try {
+      Container.validate({ force: true });
+    } catch (error) {
+      diagnostics.push(this.createContainerValidationDiagnostic(error));
+    }
+
+    if (diagnostics.length === 0) {
+      return validationMode;
+    }
+
+    const message =
+      `DI bootstrap validation failed: ${diagnostics
+        .map((diagnostic) => diagnostic.message)
+        .join("; ")}. ` +
+      "Register the missing provider(s) or set diValidation: 'off' (or unsafeSkipDiValidation: true) during migration.";
+
+    if (validationMode === "warn") {
+      this.logger.warn(message);
+      return validationMode;
+    }
+
+    throw ProblemFactory.internalServerError("transports-http/di-bootstrap-validation", message, {
+      extensions: {
+        diagnostics,
+      },
+    });
+  }
+
+  private getDiValidationMode(): DiValidationMode {
+    if (this.config.unsafeSkipDiValidation) {
+      return "off";
+    }
+
+    if (this.config.diValidation) {
+      return this.config.diValidation;
+    }
+
+    const envMode = process.env.CROCO_HTTP_DI_VALIDATION;
+
+    if (envMode === "off" || envMode === "warn" || envMode === "enforce") {
+      return envMode;
+    }
+
+    return process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test"
+      ? "warn"
+      : "enforce";
+  }
+
+  private collectDiBootstrapDiagnostics(): DiBootstrapDiagnostic[] {
+    const providerUsages = new Map<Constructor, Set<string>>();
+    const addProvider = (provider: unknown, usage: string): void => {
+      if (typeof provider !== "function") {
+        return;
+      }
+
+      const constructor = provider as Constructor;
+      const usages = providerUsages.get(constructor) ?? new Set<string>();
+      usages.add(usage);
+      providerUsages.set(constructor, usages);
+    };
+
+    this.config.controllers.forEach((controller) => {
+      addProvider(controller, `controller ${controller.name || "<anonymous>"}`);
+
+      for (const routeIR of extractRouteIR(controller)) {
+        const route = `${routeIR.httpMethod.toUpperCase()} ${routeIR.path}`;
+
+        getGuards(controller, routeIR.methodName).forEach((guard) =>
+          addProvider(guard, `guard ${guard.name || "<anonymous>"} for ${route}`),
+        );
+        getInterceptors(controller, routeIR.methodName).forEach((interceptor) =>
+          addProvider(interceptor, `interceptor ${interceptor.name || "<anonymous>"} for ${route}`),
+        );
+        getFilters(controller, routeIR.methodName).forEach((filter) =>
+          addProvider(filter, `filter ${filter.name || "<anonymous>"} for ${route}`),
+        );
+        getPipes(controller, routeIR.methodName).forEach((pipe) =>
+          addProvider(pipe, `pipe ${pipe.name || "<anonymous>"} for ${route}`),
+        );
+        getParamsMeta(controller, routeIR.methodName).forEach((param) => {
+          param.pipes?.forEach((pipe) =>
+            addProvider(pipe, `parameter pipe for ${route} argument ${param.index}`),
+          );
+        });
+      }
+    });
+
+    this.config.globalGuards?.forEach((guard) => addProvider(guard, "global guard"));
+    this.config.globalInterceptors?.forEach((interceptor) =>
+      addProvider(interceptor, "global interceptor"),
+    );
+    this.config.globalFilters?.forEach((filter) => addProvider(filter, "global filter"));
+    this.config.globalPipes?.forEach((pipe) => addProvider(pipe, "global pipe"));
+
+    return Array.from(providerUsages.entries())
+      .filter(([provider]) => !this.isDiProviderRegistered(provider))
+      .map(([provider, usages]) => ({
+        code: "transports-http/di-missing-provider",
+        provider: provider.name || "<anonymous>",
+        usages: Array.from(usages).sort(),
+        message: `Provider ${provider.name || "<anonymous>"} is not registered for ${Array.from(
+          usages,
+        )
+          .sort()
+          .join(", ")}`,
+      }));
+  }
+
+  private isDiProviderRegistered(provider: Constructor): boolean {
+    return Container.getComponentMetadata(provider) !== undefined || Container.has(provider);
+  }
+
+  private createContainerValidationDiagnostic(error: unknown): DiBootstrapDiagnostic {
+    const cause = error instanceof Error ? error : undefined;
+    const causeCode = error instanceof Problem ? error.code : undefined;
+    const detail = error instanceof Problem ? error.detail : cause?.message;
+    const message = detail ?? "Container.validate() failed during HTTP bootstrap.";
+
+    return {
+      code: "transports-http/di-bootstrap-validation",
+      message,
+      ...(causeCode ? { causeCode } : {}),
+    };
+  }
+
+  private getSecurityValidationMode(): SecurityValidationMode {
+    if (this.config.unsafeSkipSecurityValidation) {
+      return "off";
+    }
+
+    if (this.config.securityValidation) {
+      return this.config.securityValidation;
+    }
+
+    const envMode = process.env.CROCO_HTTP_SECURITY_VALIDATION;
+
+    if (envMode === "off" || envMode === "warn" || envMode === "enforce") {
+      return envMode;
+    }
+
+    return "enforce";
+  }
+
+  private registerSystemRoutes(): void {
+    this.hono.get("/health", async (c) => {
+      const result = sanitizeHealthCheckResult(await this.healthCheckRegistry.check());
+      return c.json(result, result.status === "up" ? 200 : 503);
+    });
+
+    this.hono.get("/health/live", (c) => c.json({ status: "ok" }, 200));
+
+    const readinessHandler = async (c: Context) => {
+      const result = sanitizeHealthCheckResult(await this.healthCheckRegistry.checkReadiness());
+      return c.json(result, result.status === "up" ? 200 : 503);
+    };
+
+    this.hono.get("/health/ready", readinessHandler);
+    this.hono.get("/ready", readinessHandler);
+
+    const diagnosticsPolicy = resolveDiagnosticsEndpointPolicy(this.config.diagnostics);
+    if (diagnosticsPolicy.exposure !== "off") {
+      const collector =
+        diagnosticsPolicy.collector ??
+        createDefaultDiagnosticsCollector(diagnosticsPolicy.providers ?? []);
+
+      const registerDiagnosticsRoute = (path: string): void => {
+        this.hono.get(path, async (c) => {
+          if (!(await authorizeDiagnosticsRequest(c, diagnosticsPolicy))) {
+            return c.json({ error: "Forbidden" }, 403, { "Cache-Control": "no-store" });
+          }
+
+          const report = await collector.getReport();
+          return c.json(sanitizeDiagnosticsReport(report, diagnosticsPolicy), 200, {
+            "Cache-Control": "no-store",
+          });
+        });
+      };
+
+      registerDiagnosticsRoute(STANDARD_DIAGNOSTICS_ENDPOINT_PATH);
+      registerDiagnosticsRoute(DIAGNOSTICS_ENDPOINT_PATH);
+    }
+
+    const devInspectorPolicy = resolveDevInspectorEndpointPolicy(this.config.devInspector);
+    if (devInspectorPolicy.exposure !== "off") {
+      const inspector = resolveDevInspector(devInspectorPolicy);
+      this.routeRegistrar.setRuntimeInspector(inspector);
+      this.explicitHeadRouteRegistrar.setRuntimeInspector(inspector);
+
+      this.hono.get(DEV_INSPECTOR_ENDPOINT_PATH, async (c) => {
+        if (!(await authorizeDevInspectorRequest(c, devInspectorPolicy))) {
+          return c.json({ error: "Forbidden" }, 403, { "Cache-Control": "no-store" });
+        }
+
+        return c.json(inspector.snapshot(), 200, { "Cache-Control": "no-store" });
+      });
+    }
+
+    this.hono.get(METRICS_ENDPOINT_PATH, (c) =>
+      c.json(
+        createOperationalMetricsResponse(this.healthCheckRegistry.getRegisteredCheckCount()),
+        200,
+        { "Cache-Control": "no-store" },
+      ),
+    );
+  }
+
+  lambdaHandler(options: LambdaHandlerOptions = {}): LambdaHandler {
+    this.boot();
+    return this.lambdaAdapter.createHandler({ ...options, logger: options.logger ?? this.logger });
+  }
+
+  getHono(): Hono {
+    this.boot();
+    return this.hono;
+  }
+
+  describeRequestPipelineGraphs(): readonly RequestPipelineGraph[] {
+    this.boot();
+    return this.routes
+      .map((route) => route.pipelineGraph)
+      .filter((graph): graph is RequestPipelineGraph => graph !== undefined);
+  }
+
+  describeBootstrapValidationPolicy(): BootstrapValidationPolicy {
+    return {
+      di: this.getDiValidationMode(),
+      security: this.getSecurityValidationMode(),
+    };
+  }
+
+  nodeHandler(): NodeRequestHandler {
+    this.boot();
+    return (request, env) => this.dispatch(request, undefined, createFetchRuntimeOptions(env));
+  }
+
+  async listen(
+    port: number,
+    options?: ListenOptions | (() => void),
+    callback?: () => void,
+  ): Promise<NodeServerHandle> {
+    this.boot();
+
+    const listenOptions = typeof options === "function" ? undefined : options;
+    const onListen = typeof options === "function" ? options : callback;
+
+    this.registerNodeStaticRoutes(listenOptions);
+
+    const { serve } = await import("@hono/node-server");
+    const handler = this.nodeHandler();
+
+    const server = serve(
+      {
+        fetch: (request: Request, env: NodeServerEnv) =>
+          handler(request, env as Record<string, unknown> | undefined),
+        port,
+      },
+      () => {
+        this.logger.info(`Server running on http://localhost:${port}`);
+        onListen?.();
+      },
+    );
+
+    const { bindGracefulShutdownServer } =
+      await import("./middleware/GracefulShutdownMiddleware.js");
+    for (const middleware of this.config.middlewares ?? []) {
+      bindGracefulShutdownServer(middleware, server);
+    }
+
+    return server;
+  }
+
+  async fetch(
+    request: Request,
+    runtimeContext?: RuntimeContextInit,
+    options: FetchRuntimeOptions = {},
+  ): Promise<Response> {
+    this.boot();
+
+    return this.dispatch(request, runtimeContext, options);
+  }
+
+  private async dispatch(
+    request: Request,
+    runtimeContext?: RuntimeContextInit,
+    options: FetchRuntimeOptions = {},
+  ): Promise<Response> {
+    const env = runtimeContext ? withRuntimeContextEnv(options.env, runtimeContext) : options.env;
+
+    if (request.method.toUpperCase() === "HEAD") {
+      const explicitHeadResponse = await this.explicitHeadHonoFetch(
+        request,
+        env,
+        options.executionContext,
+      );
+
+      if (!this.consumeExplicitHeadRouteMiss(request)) {
+        return explicitHeadResponse;
+      }
+    }
+
+    return this.honoFetch(request, env, options.executionContext);
+  }
+
+  private markExplicitHeadRouteMiss(request: Request): void {
+    const count = this.explicitHeadRouteMisses.get(request) ?? 0;
+    this.explicitHeadRouteMisses.set(request, count + 1);
+  }
+
+  private consumeExplicitHeadRouteMiss(request: Request): boolean {
+    const count = this.explicitHeadRouteMisses.get(request);
+
+    if (!count) {
+      return false;
+    }
+
+    if (count === 1) {
+      this.explicitHeadRouteMisses.delete(request);
+    } else {
+      this.explicitHeadRouteMisses.set(request, count - 1);
+    }
+
+    return true;
+  }
+
+  private registerNodeStaticRoutes(options?: ListenOptions): void {
+    if (this.nodeStaticRoutesRegistered || !options?.staticDir) {
+      return;
+    }
+
+    const staticDir = resolve(options.staticDir);
+    const spaFallback = options.spaFallback ?? false;
+
+    this.hono.get("*", async (c, next) => {
+      const requestPath = this.normalizeRequestPath(c.req.path);
+      const filePath = this.resolveStaticFilePath(staticDir, requestPath);
+
+      if (filePath) {
+        return this.respondWithStaticFile(filePath);
+      }
+
+      if (!spaFallback || this.shouldSkipSpaFallback(c.req.path, c.req.header("accept"))) {
+        return next();
+      }
+
+      const indexPath = this.resolveStaticFilePath(staticDir, "/index.html");
+
+      if (!indexPath) {
+        return next();
+      }
+
+      return this.respondWithStaticFile(indexPath);
+    });
+
+    this.nodeStaticRoutesRegistered = true;
+  }
+
+  private normalizeRequestPath(requestPath: string): string {
+    if (requestPath === "/") {
+      return "/index.html";
+    }
+
+    return requestPath;
+  }
+
+  private resolveStaticFilePath(staticDir: string, requestPath: string): string | null {
+    const normalizedRelativePath = normalize(requestPath).replace(/^([/\\])+/, "");
+    const filePath = resolve(join(staticDir, normalizedRelativePath));
+
+    if (!this.isPathInsideDirectory(staticDir, filePath) || !existsSync(filePath)) {
+      return null;
+    }
+
+    if (!statSync(filePath).isFile()) {
+      return null;
+    }
+
+    return filePath;
+  }
+
+  private isPathInsideDirectory(baseDir: string, targetPath: string): boolean {
+    return targetPath === baseDir || targetPath.startsWith(`${baseDir}${sep}`);
+  }
+
+  private shouldSkipSpaFallback(requestPath: string, acceptHeader?: string): boolean {
+    if (extname(requestPath) !== "") {
+      return true;
+    }
+
+    if (!acceptHeader) {
+      return false;
+    }
+
+    const acceptedTypes = acceptHeader
+      .split(",")
+      .map((value) => value.split(";", 1)[0]?.trim().toLowerCase())
+      .filter((value): value is string => Boolean(value));
+
+    return !acceptedTypes.some((value) => value === "text/html" || value === "*/*");
+  }
+
+  private async respondWithStaticFile(filePath: string): Promise<Response> {
+    const file = await readFile(filePath);
+    const contentType = getMimeType(filePath) ?? "application/octet-stream";
+
+    return new Response(file, {
+      headers: {
+        "content-type": contentType,
+      },
+    });
+  }
+}
+
+/**
+ * 기본 의존성을 해석해 CrocoApp 인스턴스를 생성합니다.
+ */
+export function createApp(config: AppConfig): CrocoApp {
+  const logger = resolveLogger();
+
+  return new CrocoApp(config, logger, resolveErrorHandler(logger), resolveHealthCheckRegistry());
+}
+
+function resolveLogger(): ILogger {
+  const registeredLogger = Container.getOptional(LOGGER_TOKEN);
+  if (registeredLogger) {
+    return registeredLogger;
+  }
+
+  const logger = Container.has(Logger) ? Container.get(Logger) : new SilentLogger();
+  Container.set(LOGGER_TOKEN, logger);
+  return logger;
+}
+
+function resolveErrorHandler(logger: ILogger): ErrorHandler {
+  const registeredErrorHandler = Container.getOptional(ErrorHandler);
+  if (registeredErrorHandler) {
+    return registeredErrorHandler;
+  }
+
+  return Container.set(ErrorHandler, new ErrorHandler(logger));
+}
+
+function resolveHealthCheckRegistry(): HealthCheckRegistry {
+  return (
+    Container.getOptional(HealthCheckRegistry) ??
+    Container.set(HealthCheckRegistry, new HealthCheckRegistry())
+  );
+}
+
+function createRouteCompileContainer(options: {
+  readonly allowImplicitConstruction: boolean;
+}): NonNullable<CompileOptions["container"]> {
+  return {
+    get<T>(type: Constructor<T>): T {
+      if (!options.allowImplicitConstruction) {
+        return Container.get(type);
+      }
+
+      return Container.getOptional(type) ?? new type();
+    },
+  };
+}
+
+class SilentLogger implements ILogger {
+  debug(): void {}
+
+  info(): void {}
+
+  warn(): void {}
+
+  error(): void {}
+
+  child(): ILogger {
+    return this;
+  }
+}

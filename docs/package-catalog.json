@@ -1,0 +1,1484 @@
+{
+  "schemaVersion": 1,
+  "spine": {
+    "label": "Croco 1.0 spine",
+    "description": "Release-critical package set whose public API, diagnostics, generated artifacts, runtime contracts, and release evidence define the Croco 1.0 compatibility spine.",
+    "packages": [
+      "framework-context",
+      "problems-core",
+      "protocols-core",
+      "protocols-rest",
+      "openapi-spec",
+      "rpc-codegen",
+      "transports-http",
+      "telemetry-api",
+      "telemetry-sdk-node",
+      "tx-core",
+      "tx-drizzle",
+      "events-core",
+      "events-tx",
+      "retry-core",
+      "idempotency-core",
+      "testing",
+      "create-croco-app",
+      "cli"
+    ],
+    "promotion": {
+      "packages": {
+        "cli": {
+          "owner": "operator-tooling",
+          "targetEvidence": [
+            {
+              "description": "croco doctor behavior",
+              "role": "behavior",
+              "commandId": "test",
+              "testPath": "src/tests/doctor.spec.ts"
+            },
+            {
+              "description": "CLI contract compatibility",
+              "role": "compatibility",
+              "commandId": "test",
+              "testPath": "src/tests/contractsCheck.spec.ts"
+            },
+            {
+              "description": "stable diagnostic recovery codes",
+              "role": "failure-recovery",
+              "commandId": "test",
+              "testPath": "src/tests/diagnosticCodes.spec.ts"
+            }
+          ],
+          "recoveryAction": "Complete CLI spine-readiness diagnostics and smoke evidence, then move cli from maturity.beta.packages to maturity.production.packages when production-ready:check passes."
+        },
+        "create-croco-app": {
+          "owner": "generated-app-tooling",
+          "targetEvidence": [
+            {
+              "description": "spine-blocking generated app smoke",
+              "role": "behavior",
+              "commandId": "generated-app-smoke",
+              "artifactPath": "ci-reports/generated-apps/spine-blocking-matrix.json"
+            },
+            {
+              "description": "generated template compatibility",
+              "role": "compatibility",
+              "commandId": "test",
+              "testPath": "src/tests/templates-build.spec.ts"
+            },
+            {
+              "description": "secret placeholder failure policy",
+              "role": "failure-recovery",
+              "commandId": "test",
+              "testPath": "src/tests/secret-placeholder-policy.spec.ts"
+            }
+          ],
+          "recoveryAction": "Complete generated app smoke and provenance evidence, then move create-croco-app from maturity.beta.packages to maturity.production.packages when production-ready:check passes."
+        },
+        "events-tx": {
+          "owner": "events-reliability",
+          "targetEvidence": [
+            {
+              "description": "transactional outbox dispatch",
+              "role": "behavior",
+              "commandId": "test",
+              "testPath": "src/tests/TransactionalOutbox.spec.ts"
+            },
+            {
+              "description": "transactional event contract compatibility",
+              "role": "compatibility",
+              "commandId": "test",
+              "testPath": "src/tests/TransactionalOutbox.spec.ts"
+            },
+            {
+              "description": "event transaction Problem diagnostics",
+              "role": "failure-recovery",
+              "commandId": "test",
+              "testPath": "src/tests/EventsTxProblems.spec.ts"
+            }
+          ],
+          "recoveryAction": "Complete transactional event dispatch and recovery evidence, then move events-tx from maturity.beta.packages to maturity.production.packages when production-ready:check passes."
+        },
+        "idempotency-core": {
+          "owner": "reliability-core",
+          "targetEvidence": [
+            {
+              "description": "idempotency coordinator behavior",
+              "role": "behavior",
+              "commandId": "test",
+              "testPath": "src/tests/IdempotencyCoordinator.spec.ts"
+            },
+            {
+              "description": "idempotency conformance contract",
+              "role": "compatibility",
+              "commandId": "test",
+              "testPath": "src/tests/IdempotencyConformance.spec.ts"
+            },
+            {
+              "description": "idempotency key failure boundaries",
+              "role": "failure-recovery",
+              "commandId": "test",
+              "testPath": "src/tests/KeyDerivation.spec.ts"
+            }
+          ],
+          "recoveryAction": "Complete idempotency contract and diagnostics evidence, then move idempotency-core from maturity.beta.packages to maturity.production.packages when production-ready:check passes."
+        },
+        "openapi-spec": {
+          "owner": "protocol-codegen",
+          "targetEvidence": [
+            {
+              "description": "OpenAPI emission behavior",
+              "role": "behavior",
+              "commandId": "test",
+              "testPath": "src/tests/emitOpenAPI.spec.ts"
+            },
+            {
+              "description": "OpenAPI round-trip compatibility",
+              "role": "compatibility",
+              "commandId": "test",
+              "testPath": "src/tests/round-trip.spec.ts"
+            },
+            {
+              "description": "OpenAPI CLI failure diagnostics",
+              "role": "failure-recovery",
+              "commandId": "test",
+              "testPath": "src/tests/Cli.spec.ts"
+            }
+          ],
+          "recoveryAction": "Complete OpenAPI generation drift and docs evidence, then move openapi-spec from maturity.beta.packages to maturity.production.packages when production-ready:check passes."
+        },
+        "protocols-core": {
+          "owner": "protocol-contracts",
+          "targetEvidence": [
+            {
+              "description": "route contract extraction behavior",
+              "role": "behavior",
+              "commandId": "test",
+              "testPath": "src/tests/extractRouteIR.spec.ts"
+            },
+            {
+              "description": "route contract graph compatibility",
+              "role": "compatibility",
+              "commandId": "test",
+              "testPath": "src/tests/ContractGraph.spec.ts"
+            },
+            {
+              "description": "schema descriptor diagnostics",
+              "role": "failure-recovery",
+              "commandId": "test",
+              "testPath": "src/tests/SchemaDescriptor.spec.ts"
+            }
+          ],
+          "recoveryAction": "Complete protocol contract hardening evidence, then move protocols-core from maturity.beta.packages to maturity.production.packages when production-ready:check passes."
+        },
+        "rpc-codegen": {
+          "owner": "protocol-codegen",
+          "targetEvidence": [
+            {
+              "description": "RPC client generation behavior",
+              "role": "behavior",
+              "commandId": "test",
+              "testPath": "src/tests/codegen.spec.ts"
+            },
+            {
+              "description": "RPC round-trip compatibility",
+              "role": "compatibility",
+              "commandId": "test",
+              "testPath": "src/tests/round-trip.spec.ts"
+            },
+            {
+              "description": "RPC contract-check diagnostics",
+              "role": "failure-recovery",
+              "commandId": "test",
+              "testPath": "src/tests/ContractCheckCli.spec.ts"
+            }
+          ],
+          "recoveryAction": "Complete RPC codegen compatibility evidence, then move rpc-codegen from maturity.beta.packages to maturity.production.packages when production-ready:check passes."
+        },
+        "testing": {
+          "owner": "release-tooling",
+          "targetEvidence": [
+            {
+              "description": "test harness behavior",
+              "role": "behavior",
+              "commandId": "test",
+              "testPath": "src/tests/testing.spec.ts"
+            },
+            {
+              "description": "conformance utility contract",
+              "role": "compatibility",
+              "commandId": "test",
+              "testPath": "src/tests/ConformanceContract.spec.ts"
+            },
+            {
+              "description": "operational failure drills",
+              "role": "failure-recovery",
+              "commandId": "test",
+              "testPath": "src/tests/OperationalFailureDrill.spec.ts"
+            }
+          ],
+          "recoveryAction": "Complete test harness docs and conformance evidence, then move testing from maturity.beta.packages to maturity.production.packages when production-ready:check passes."
+        }
+      }
+    },
+    "behavioralEvidence": {
+      "packages": {
+        "events-core": {
+          "runtime": "node",
+          "positive": {
+            "testFile": "src/tests/BehavioralEvidence.spec.ts",
+            "testName": "registers and resolves a public domain event by its stable event name"
+          },
+          "negative": {
+            "testFile": "src/tests/BehavioralEvidence.spec.ts",
+            "testName": "rejects duplicate public event names with a typed Problem"
+          }
+        },
+        "framework-context": {
+          "runtime": "node",
+          "positive": {
+            "testFile": "src/tests/RuntimeCapabilities.spec.ts",
+            "testName": "emits deterministic RuntimeCapabilityManifest v1 artifacts"
+          },
+          "negative": {
+            "testFile": "src/tests/RuntimeCapabilities.spec.ts",
+            "testName": "reports unsupported runtime requirements with a stable CROCO diagnostic"
+          }
+        },
+        "problems-core": {
+          "runtime": "node",
+          "positive": {
+            "testFile": "src/tests/ProblemSerializer.spec.ts",
+            "testName": "should serialize basic ProblemDetails"
+          },
+          "negative": {
+            "testFile": "src/tests/ProblemSerializer.spec.ts",
+            "testName": "should throw for missing required fields"
+          }
+        },
+        "protocols-rest": {
+          "runtime": "node",
+          "positive": {
+            "testFile": "src/tests/BehavioralEvidence.spec.ts",
+            "testName": "validates and returns a public REST request payload"
+          },
+          "negative": {
+            "testFile": "src/tests/BehavioralEvidence.spec.ts",
+            "testName": "rejects an invalid public REST request payload with a typed Problem"
+          }
+        },
+        "retry-core": {
+          "runtime": "node",
+          "positive": {
+            "testFile": "src/tests/FailureSemantics.spec.ts",
+            "testName": "retries transient Problem categories until success"
+          },
+          "negative": {
+            "testFile": "src/tests/FailureSemantics.spec.ts",
+            "testName": "exposes timeout guard failures as a typed Problem from the package root"
+          }
+        },
+        "telemetry-api": {
+          "runtime": "node",
+          "positive": {
+            "testFile": "src/tests/BehavioralEvidence.spec.ts",
+            "testName": "returns the public span callback result to the caller"
+          },
+          "negative": {
+            "testFile": "src/tests/BehavioralEvidence.spec.ts",
+            "testName": "propagates a public span callback failure to the caller"
+          }
+        },
+        "telemetry-sdk-node": {
+          "runtime": "node",
+          "positive": {
+            "testFile": "src/tests/BehavioralEvidence.spec.ts",
+            "testName": "samples a valid trace through the public Node telemetry sampler"
+          },
+          "negative": {
+            "testFile": "src/tests/BehavioralEvidence.spec.ts",
+            "testName": "rejects an invalid public sampling probability with a typed Problem"
+          }
+        },
+        "transports-http": {
+          "runtime": "node",
+          "positive": {
+            "testFile": "src/tests/BehavioralEvidence.spec.ts",
+            "testName": "declares and reads public HTTP middleware capabilities deterministically"
+          },
+          "negative": {
+            "testFile": "src/tests/BehavioralEvidence.spec.ts",
+            "testName": "rejects an unsupported public HTTP middleware capability with a stable diagnostic"
+          }
+        },
+        "tx-core": {
+          "runtime": "node",
+          "positive": {
+            "testFile": "src/tests/Transactional.spec.ts",
+            "testName": "should create new transaction when not in transaction"
+          },
+          "negative": {
+            "testFile": "src/tests/Transactional.spec.ts",
+            "testName": "should throw TxPropagationError when not in transaction"
+          }
+        },
+        "tx-drizzle": {
+          "runtime": "node",
+          "positive": {
+            "testFile": "src/tests/DrizzleTxAdapter.spec.ts",
+            "testName": "should delegate to drizzle db.transaction"
+          },
+          "negative": {
+            "testFile": "src/tests/DrizzleTxAdapter.spec.ts",
+            "testName": "should fail fast when nested transaction client does not support savepoint"
+          }
+        }
+      }
+    }
+  },
+  "groups": {
+    "Core": {
+      "description": "Framework primitives, context, reliability, transactions, and cross-cutting core utilities",
+      "packages": [
+        "cache-core",
+        "dataloader-core",
+        "diagnostics-core",
+        "events-core",
+        "events-inmemory",
+        "events-tx",
+        "framework-config",
+        "framework-context",
+        "framework-logger",
+        "framework-module",
+        "framework-preset",
+        "framework-routes",
+        "gid-core",
+        "health-core",
+        "idempotency-core",
+        "outbox-core",
+        "pagination-core",
+        "problems-core",
+        "repository-core",
+        "retry-core",
+        "tenant-core",
+        "tx-core",
+        "tx-drizzle",
+        "webhooks-core"
+      ]
+    },
+    "Domain": {
+      "description": "Business-domain APIs and package-level abstractions",
+      "packages": [
+        "access-core",
+        "admin-core",
+        "admin-ops",
+        "analytics-core",
+        "audit-core",
+        "auth-core",
+        "batch-core",
+        "billing-core",
+        "credits-core",
+        "customer-health-core",
+        "engagement-core",
+        "entitlements-core",
+        "execution-core",
+        "features-core",
+        "governance-core",
+        "impersonation-core",
+        "invitation-core",
+        "lifecycle-core",
+        "llm-core",
+        "llm-metering",
+        "membership-core",
+        "metering-core",
+        "metrics-core",
+        "notifications-core",
+        "onboarding-core",
+        "ratelimit-core",
+        "search-core",
+        "storage-core",
+        "tasks-core",
+        "triggers-core",
+        "workflow-core"
+      ]
+    },
+    "Provider": {
+      "description": "Concrete datastore, SaaS provider, and external service adapters",
+      "packages": [
+        "access-drizzle",
+        "audit-drizzle",
+        "auth-better-auth",
+        "auth-clerk",
+        "auth-drizzle",
+        "batch-qstash",
+        "billing-polar",
+        "credits-drizzle",
+        "customer-health-drizzle",
+        "entitlements-drizzle",
+        "execution-drizzle",
+        "invitation-drizzle",
+        "llm-openai",
+        "membership-drizzle",
+        "metering-drizzle",
+        "metering-upstash",
+        "metrics-billing",
+        "notifications-resend",
+        "onboarding-drizzle",
+        "ratelimit-upstash",
+        "search-drizzle",
+        "search-meilisearch",
+        "storage-cloudflare",
+        "storage-cloudinary",
+        "storage-r2",
+        "tasks-qstash",
+        "triggers-qstash"
+      ]
+    },
+    "Integration": {
+      "description": "Analytics, feature-flag, and observability integrations",
+      "packages": [
+        "analytics-posthog",
+        "features-posthog",
+        "integrations-posthog",
+        "telemetry-api",
+        "telemetry-sdk-node"
+      ]
+    },
+    "Protocol": {
+      "description": "API protocol definitions and code generation",
+      "packages": [
+        "admin-generated",
+        "desktop-codegen",
+        "openapi-spec",
+        "protocol-codegen",
+        "protocols-core",
+        "protocols-desktop",
+        "protocols-graphql",
+        "protocols-rest",
+        "protocols-trpc",
+        "rpc-codegen"
+      ]
+    },
+    "Transport": {
+      "description": "Runtime adapters that execute protocol routes",
+      "packages": ["transports-cloudflare-workers", "transports-graphql", "transports-http"]
+    },
+    "Presentation": {
+      "description": "Frontend, SSR, and presentation-layer adapters",
+      "packages": [
+        "admin-react",
+        "frontend-cloudflare",
+        "frontend-problems",
+        "frontend-react",
+        "frontend-vite",
+        "meta-vite",
+        "notifications-react-email",
+        "presentation-preset",
+        "ui-astryx"
+      ]
+    },
+    "Tooling": {
+      "description": "CLIs, scaffolds, presets, migration tools, and build-time helpers",
+      "packages": [
+        "architecture-policy",
+        "cli",
+        "create-croco-app",
+        "esbuild-plugin",
+        "migration-runner",
+        "preset-cloudflare",
+        "preset-lambda",
+        "preset-node",
+        "testing",
+        "testing-resources"
+      ]
+    }
+  },
+  "maturity": {
+    "production": {
+      "label": "🟢 production-ready",
+      "packages": [
+        "audit-core",
+        "auth-core",
+        "billing-core",
+        "dataloader-core",
+        "events-core",
+        "framework-context",
+        "invitation-core",
+        "llm-core",
+        "llm-metering",
+        "membership-core",
+        "metering-core",
+        "metrics-core",
+        "migration-runner",
+        "problems-core",
+        "protocols-rest",
+        "ratelimit-core",
+        "repository-core",
+        "retry-core",
+        "search-core",
+        "telemetry-api",
+        "telemetry-sdk-node",
+        "transports-http",
+        "tx-core",
+        "tx-drizzle"
+      ]
+    },
+    "beta": {
+      "label": "🟡 beta",
+      "packages": [
+        "access-core",
+        "access-drizzle",
+        "admin-core",
+        "admin-ops",
+        "analytics-core",
+        "analytics-posthog",
+        "architecture-policy",
+        "audit-drizzle",
+        "auth-drizzle",
+        "batch-core",
+        "billing-polar",
+        "cache-core",
+        "cli",
+        "create-croco-app",
+        "customer-health-core",
+        "customer-health-drizzle",
+        "diagnostics-core",
+        "engagement-core",
+        "entitlements-core",
+        "entitlements-drizzle",
+        "esbuild-plugin",
+        "events-inmemory",
+        "events-tx",
+        "execution-core",
+        "execution-drizzle",
+        "features-core",
+        "features-posthog",
+        "frontend-cloudflare",
+        "frontend-react",
+        "frontend-vite",
+        "framework-config",
+        "framework-logger",
+        "framework-module",
+        "framework-preset",
+        "framework-routes",
+        "gid-core",
+        "governance-core",
+        "health-core",
+        "idempotency-core",
+        "impersonation-core",
+        "integrations-posthog",
+        "invitation-drizzle",
+        "lifecycle-core",
+        "llm-openai",
+        "membership-drizzle",
+        "metering-drizzle",
+        "metrics-billing",
+        "meta-vite",
+        "notifications-core",
+        "onboarding-core",
+        "onboarding-drizzle",
+        "openapi-spec",
+        "outbox-core",
+        "pagination-core",
+        "presentation-preset",
+        "preset-cloudflare",
+        "preset-lambda",
+        "preset-node",
+        "protocol-codegen",
+        "protocols-core",
+        "protocols-graphql",
+        "protocols-trpc",
+        "rpc-codegen",
+        "ui-astryx",
+        "search-drizzle",
+        "search-meilisearch",
+        "storage-cloudinary",
+        "storage-core",
+        "storage-r2",
+        "tasks-core",
+        "tenant-core",
+        "testing",
+        "testing-resources",
+        "transports-cloudflare-workers",
+        "transports-graphql",
+        "triggers-core",
+        "webhooks-core",
+        "workflow-core"
+      ]
+    },
+    "alpha": {
+      "label": "🔴 alpha/WIP",
+      "packages": [
+        "admin-generated",
+        "admin-react",
+        "auth-better-auth",
+        "auth-clerk",
+        "batch-qstash",
+        "credits-core",
+        "credits-drizzle",
+        "desktop-codegen",
+        "frontend-problems",
+        "metering-upstash",
+        "notifications-react-email",
+        "notifications-resend",
+        "protocols-desktop",
+        "ratelimit-upstash",
+        "storage-cloudflare",
+        "tasks-qstash",
+        "triggers-qstash"
+      ]
+    },
+    "deprecated": {
+      "label": "⚠️ deprecated",
+      "packages": []
+    }
+  },
+  "extensionMatrix": {
+    "groups": ["Provider", "Integration", "Transport", "Presentation"],
+    "packages": {
+      "admin-react": {
+        "domain": "Admin React",
+        "adapter": "Tenant and cross-domain business workspace primitives",
+        "runtimes": ["browser", "node"],
+        "requiredEnv": ["none"],
+        "features": [
+          "billing panel contract",
+          "contract-aware DataTable",
+          "entitlement status primitives",
+          "pagination and search adapters",
+          "usage quota meters",
+          "provider failure state",
+          "tenant switcher",
+          "impersonation banner",
+          "permission inspector",
+          "append-only credit operations",
+          "ledger allocation and reservation evidence",
+          "audited grant, refund, release, and adjustment controls",
+          "Tenant 360 source workspace",
+          "partial-source state and refresh",
+          "permission-aware action launcher",
+          "structural extension slots",
+          "Problem-preserving console failures"
+        ]
+      },
+      "access-drizzle": {
+        "domain": "Access control",
+        "adapter": "Drizzle repository",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["database connection supplied by app"],
+        "features": ["permission checks", "policy storage"]
+      },
+      "analytics-posthog": {
+        "domain": "Analytics",
+        "adapter": "PostHog analytics provider",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["POSTHOG_API_KEY", "POSTHOG_HOST optional"],
+        "features": [
+          "event capture",
+          "user/group analytics",
+          "flush lifecycle",
+          "disabled-mode skip evidence",
+          "safe readiness diagnostics"
+        ]
+      },
+      "audit-drizzle": {
+        "domain": "Audit",
+        "adapter": "Drizzle repository",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["database connection supplied by app"],
+        "features": ["audit event persistence", "tenant audit lookup"]
+      },
+      "auth-better-auth": {
+        "domain": "Auth",
+        "adapter": "Better Auth + Drizzle provider",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": [
+          "BETTER_AUTH_URL",
+          "BETTER_AUTH_SECRET",
+          "BETTER_AUTH_WEBHOOK_SECRET optional"
+        ],
+        "features": [
+          "session auth",
+          "webhooks",
+          "Drizzle schema",
+          "shared auth conformance",
+          "readiness diagnostics",
+          "optional live smoke"
+        ]
+      },
+      "auth-clerk": {
+        "domain": "Auth",
+        "adapter": "Clerk Backend provider",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": [
+          "CLERK_SECRET_KEY",
+          "CLERK_PUBLISHABLE_KEY optional",
+          "CLERK_WEBHOOK_SECRET optional"
+        ],
+        "features": [
+          "token auth",
+          "session management",
+          "organizations",
+          "webhooks",
+          "shared auth conformance",
+          "readiness diagnostics",
+          "optional live smoke"
+        ]
+      },
+      "auth-drizzle": {
+        "domain": "Auth",
+        "adapter": "Drizzle store",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["database connection supplied by app"],
+        "features": ["API key store", "role registry"]
+      },
+      "batch-qstash": {
+        "domain": "Batch",
+        "adapter": "QStash chunk executor",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["QSTASH_TOKEN", "public webhook URL"],
+        "features": [
+          "chunk scheduling",
+          "checkpoint resume",
+          "idempotent publish",
+          "shared conformance",
+          "redacted upstream Problems"
+        ]
+      },
+      "billing-polar": {
+        "domain": "Billing",
+        "adapter": "Polar billing gateway",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": [
+          "POLAR_ACCESS_TOKEN",
+          "POLAR_WEBHOOK_SECRET",
+          "POLAR_ORGANIZATION_ID optional"
+        ],
+        "features": [
+          "checkout",
+          "webhooks",
+          "subscription lifecycle",
+          "customer portal",
+          "usage billing",
+          "durable usage delivery",
+          "customer meter state",
+          "explicit licensed-quantity unsupported diagnostic"
+        ]
+      },
+      "credits-drizzle": {
+        "domain": "Credits",
+        "adapter": "Transactional Drizzle credit ledger",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["PostgreSQL connection supplied by app"],
+        "features": [
+          "atomic credit ledger persistence",
+          "concurrent overdraft prevention",
+          "durable idempotency",
+          "bounded grant expiry",
+          "deterministic ledger history"
+        ]
+      },
+      "customer-health-drizzle": {
+        "domain": "Customer health",
+        "adapter": "Drizzle repository",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["database connection supplied by app"],
+        "features": ["health score persistence", "customer health lookup"]
+      },
+      "entitlements-drizzle": {
+        "domain": "Entitlements",
+        "adapter": "Drizzle repository",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["database connection supplied by app"],
+        "features": ["entitlement persistence", "billing entitlement lookup"]
+      },
+      "execution-drizzle": {
+        "domain": "Execution",
+        "adapter": "Drizzle execution store",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["database connection supplied by app"],
+        "features": ["execution state persistence", "retryable failure records"]
+      },
+      "features-posthog": {
+        "domain": "Feature flags",
+        "adapter": "PostHog feature provider",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["POSTHOG_API_KEY", "POSTHOG_HOST optional"],
+        "features": ["feature flag lookup", "PostHog client reuse"]
+      },
+      "frontend-cloudflare": {
+        "domain": "Frontend SSR",
+        "adapter": "Cloudflare SSR handler",
+        "runtimes": ["cloudflare-workers"],
+        "requiredEnv": ["API_WORKER binding optional", "ASSETS binding optional"],
+        "features": [
+          "Worker SSR request handling",
+          "service binding API routing",
+          "ASSETS fallback",
+          "streaming Response preservation",
+          "RuntimeContext env propagation",
+          "generated Worker smoke"
+        ]
+      },
+      "frontend-problems": {
+        "domain": "Frontend Problems",
+        "adapter": "Problem-aware client runtime",
+        "runtimes": ["browser", "cloudflare-workers"],
+        "requiredEnv": ["none"],
+        "features": [
+          "Problem Details parsing",
+          "Problem-aware fetch results",
+          "declared Problem unions",
+          "form Problem mapping"
+        ]
+      },
+      "frontend-react": {
+        "domain": "Frontend React",
+        "adapter": "React integration helpers",
+        "runtimes": ["browser", "node"],
+        "requiredEnv": ["none"],
+        "features": [
+          "React bindings",
+          "meta-vite integration",
+          "browser hydration smoke",
+          "page data hydration flow",
+          "generated meta-vite fullstack smoke",
+          "auth gate primitives",
+          "tenant and entitlement bridge"
+        ]
+      },
+      "frontend-vite": {
+        "domain": "Frontend Vite",
+        "adapter": "Vite integration helpers",
+        "runtimes": ["node", "browser", "cloudflare-workers"],
+        "requiredEnv": ["none"],
+        "features": [
+          "Vite config helpers",
+          "Cloudflare Vite compatibility",
+          "optional Cloudflare peer diagnostics",
+          "SPA browser build smoke",
+          "meta-vite generated build smoke"
+        ]
+      },
+      "ui-astryx": {
+        "domain": "Astryx UI",
+        "adapter": "Croco-aware Astryx React presentation adapter",
+        "runtimes": ["browser", "node"],
+        "requiredEnv": ["none"],
+        "features": [
+          "Astryx neutral theme provider",
+          "application shell",
+          "Problem recovery display",
+          "auth and session states",
+          "prebuilt StyleX CSS consumer path",
+          "generated Vite SPA smoke"
+        ]
+      },
+      "integrations-posthog": {
+        "domain": "PostHog",
+        "adapter": "Shared PostHog client",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["POSTHOG_API_KEY", "POSTHOG_HOST optional"],
+        "features": ["client lifecycle", "capture flush", "diagnostics"]
+      },
+      "invitation-drizzle": {
+        "domain": "Invitation",
+        "adapter": "Drizzle repository",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["database connection supplied by app"],
+        "features": ["invitation persistence", "transaction-aware repository"]
+      },
+      "llm-openai": {
+        "domain": "LLM",
+        "adapter": "OpenAI Responses provider",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["OPENAI_API_KEY"],
+        "features": [
+          "Responses text generation",
+          "SSE streaming",
+          "JSON Schema structured output",
+          "function tool calls",
+          "single and batch embeddings",
+          "usage and telemetry mapping",
+          "Problem normalization"
+        ]
+      },
+      "membership-drizzle": {
+        "domain": "Membership",
+        "adapter": "Drizzle repository",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["database connection supplied by app"],
+        "features": ["membership persistence", "transaction-aware repository"]
+      },
+      "meta-vite": {
+        "domain": "Frontend routing",
+        "adapter": "Meta Vite runtime",
+        "runtimes": ["node", "lambda", "cloudflare-workers", "browser"],
+        "requiredEnv": [
+          "optional Redis-compatible ISR adapter config",
+          "Worker-safe IsrCacheStore required for durable Workers ISR"
+        ],
+        "features": [
+          "route registry",
+          "server actions",
+          "SSR/RSC streaming",
+          "ISR v1 exact-key TTL",
+          "Node/Lambda durable ISR smoke",
+          "Workers ISR boundary smoke",
+          "generated page/API/action/ISR smoke"
+        ]
+      },
+      "metering-drizzle": {
+        "domain": "Metering",
+        "adapter": "Drizzle usage store",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["database connection supplied by app"],
+        "features": ["usage persistence", "quota lookup", "migration scripts"]
+      },
+      "metering-upstash": {
+        "domain": "Metering",
+        "adapter": "Upstash Redis client adapter",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"],
+        "features": [
+          "Redis command adapter",
+          "serverless usage storage",
+          "shared conformance",
+          "redacted upstream Problems"
+        ]
+      },
+      "metrics-billing": {
+        "domain": "Metrics",
+        "adapter": "Billing metrics bridge",
+        "runtimes": ["node", "lambda", "cloudflare-workers"],
+        "requiredEnv": ["none"],
+        "features": [
+          "billing event metrics",
+          "usage aggregation bridge",
+          "tenant propagation",
+          "event identity idempotency",
+          "dropped metric Problems"
+        ]
+      },
+      "notifications-resend": {
+        "domain": "Notifications",
+        "adapter": "Resend email provider",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["RESEND_API_KEY", "default from address"],
+        "features": [
+          "email send",
+          "rendered template send",
+          "retry",
+          "idempotency key",
+          "explicit capability profile",
+          "shared capability conformance",
+          "safe diagnostics",
+          "redacted upstream Problems",
+          "optional live smoke"
+        ]
+      },
+      "notifications-react-email": {
+        "domain": "Notifications",
+        "adapter": "React Email renderer",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["none"],
+        "features": [
+          "typed email content",
+          "HTML rendering",
+          "plain-text fallback",
+          "deterministic fixture previews",
+          "redacted rendering Problems"
+        ]
+      },
+      "onboarding-drizzle": {
+        "domain": "Onboarding",
+        "adapter": "Drizzle repository",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["database connection supplied by app"],
+        "features": ["onboarding state persistence", "step completion storage"]
+      },
+      "presentation-preset": {
+        "domain": "Presentation preset",
+        "adapter": "Backend/frontend preset composition",
+        "runtimes": ["node", "lambda", "cloudflare-workers", "browser"],
+        "requiredEnv": ["none"],
+        "features": [
+          "preset composition",
+          "contract wiring",
+          "generated app support",
+          "output contract validation"
+        ]
+      },
+      "ratelimit-upstash": {
+        "domain": "Rate limiting",
+        "adapter": "Upstash Redis rate-limit store",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"],
+        "features": [
+          "sliding window",
+          "token bucket",
+          "fixed window",
+          "Lua atomicity",
+          "shared conformance",
+          "redacted upstream Problems"
+        ]
+      },
+      "search-drizzle": {
+        "domain": "Search",
+        "adapter": "Drizzle search index",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["database connection supplied by app"],
+        "features": ["search document persistence", "tenant-aware lookup"]
+      },
+      "search-meilisearch": {
+        "domain": "Search",
+        "adapter": "Meilisearch engine",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["MEILISEARCH_HOST", "MEILISEARCH_API_KEY"],
+        "features": [
+          "indexing",
+          "search",
+          "tenant tokens",
+          "search conformance",
+          "safe diagnostics",
+          "env-gated live smoke"
+        ]
+      },
+      "storage-cloudflare": {
+        "domain": "Storage",
+        "adapter": "Cloudflare Images provider",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_HASH"],
+        "features": [
+          "image upload",
+          "transform URLs",
+          "upload intents",
+          "signed URLs",
+          "storage conformance",
+          "diagnostics",
+          "optional live smoke"
+        ]
+      },
+      "storage-cloudinary": {
+        "domain": "Storage",
+        "adapter": "Cloudinary provider",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"],
+        "features": [
+          "file upload",
+          "transform URLs",
+          "upload intents",
+          "retry",
+          "storage conformance",
+          "diagnostics",
+          "optional live smoke"
+        ]
+      },
+      "storage-r2": {
+        "domain": "Storage",
+        "adapter": "Cloudflare R2 S3-compatible provider",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"],
+        "features": [
+          "put/get/delete",
+          "signed URLs",
+          "stream reads",
+          "retry",
+          "safe diagnostics",
+          "env-gated live smoke"
+        ]
+      },
+      "tasks-qstash": {
+        "domain": "Tasks",
+        "adapter": "QStash task runner",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["UPSTASH_QSTASH_TOKEN", "UPSTASH_QSTASH_DESTINATION_URL"],
+        "features": [
+          "task publish",
+          "delay override",
+          "custom headers",
+          "deduplication id",
+          "shared conformance",
+          "redacted upstream Problems"
+        ]
+      },
+      "telemetry-api": {
+        "domain": "Telemetry",
+        "adapter": "OpenTelemetry application API",
+        "runtimes": ["node", "lambda", "cloudflare-workers", "browser"],
+        "requiredEnv": ["none"],
+        "features": [
+          "Trace decorator",
+          "withSpan",
+          "recordError",
+          "trace context lookup",
+          "browser RPC correlation bridge"
+        ]
+      },
+      "telemetry-sdk-node": {
+        "domain": "Telemetry",
+        "adapter": "OpenTelemetry Node SDK runtime",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": [
+          "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT or OTEL_EXPORTER_OTLP_ENDPOINT",
+          "TELEMETRY_ENABLED optional"
+        ],
+        "features": ["SDK init", "Lambda preset", "OTLP export", "forceFlush"]
+      },
+      "transports-cloudflare-workers": {
+        "domain": "HTTP transport",
+        "adapter": "Cloudflare Workers adapter",
+        "runtimes": ["cloudflare-workers"],
+        "requiredEnv": ["Cloudflare Worker env object supplied by platform"],
+        "features": ["Worker fetch adapter", "request context bridge"]
+      },
+      "transports-graphql": {
+        "domain": "GraphQL transport",
+        "adapter": "GraphQL Yoga transport",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["none"],
+        "features": ["GraphQL server", "resolver execution", "Problem mapping"]
+      },
+      "transports-http": {
+        "domain": "HTTP transport",
+        "adapter": "Hono HTTP/Lambda transport",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": [
+          "CROCO_DIAGNOSTICS_TOKEN optional",
+          "CROCO_HTTP_DI_VALIDATION optional",
+          "CROCO_HTTP_SECURITY_VALIDATION optional"
+        ],
+        "features": [
+          "REST route execution",
+          "Lambda adapter",
+          "operational endpoints",
+          "diagnostics"
+        ]
+      },
+      "triggers-qstash": {
+        "domain": "Triggers",
+        "adapter": "QStash scheduler and webhook handler",
+        "runtimes": ["node", "lambda"],
+        "requiredEnv": ["QSTASH_TOKEN", "public webhook URL"],
+        "features": [
+          "schedule publish",
+          "webhook verification",
+          "trigger dispatch",
+          "shared conformance",
+          "redacted schedule diagnostics",
+          "diagnostic-coded webhook failures"
+        ]
+      }
+    }
+  },
+  "certification": {
+    "schemaVersion": 1,
+    "policy": {
+      "scope": {
+        "extensionGroups": ["Provider", "Integration", "Transport", "Presentation"],
+        "requiredMaturity": "production",
+        "claimRequiresCertified": true,
+        "states": {
+          "certified-required": "A certified record is required because the package is production-ready in the extension matrix or public docs make a Croco compatibility claim.",
+          "candidate-optional": "A pre-production certification record exists for an extension package; state candidate requires present liveSmoke evidence.",
+          "not-applicable": "No certification record is required until the extension package reaches production maturity or makes a public Croco compatibility claim."
+        }
+      }
+    },
+    "records": [
+      {
+        "package": "@croco/auth-clerk",
+        "contract": "@croco/auth-core/AuthProvider",
+        "adapterCategory": "provider",
+        "runtimes": ["node", "lambda"],
+        "packageVersion": "0.0.4",
+        "state": "uncertified",
+        "evidence": {
+          "conformance": {
+            "status": "present",
+            "command": "pnpm --filter @croco/auth-clerk test",
+            "artifact": "packages/auth-clerk/src/tests/AuthConformance.spec.ts",
+            "description": "Shared auth conformance covers token verification, webhooks, tenant mapping, readiness, and redacted Problems."
+          },
+          "noCredentialSmoke": {
+            "status": "present",
+            "command": "pnpm --filter @croco/auth-clerk test",
+            "artifact": "packages/auth-clerk/src/tests/ProviderNoCredentialConformance.spec.ts",
+            "description": "Shared no-credential conformance verifies stable missing-config diagnostics, zero readiness calls, and Clerk secret redaction."
+          },
+          "liveSmoke": {
+            "status": "missing",
+            "reason": "Optional Clerk live smoke is env-gated and no reviewed real-credential run is recorded in release evidence."
+          },
+          "diagnostics": {
+            "status": "present",
+            "command": "pnpm --filter @croco/auth-clerk test",
+            "artifact": "packages/auth-clerk/src/tests/ProviderNoCredentialConformance.spec.ts",
+            "description": "Missing Clerk configuration reports a stable code and the required environment name before readiness starts."
+          },
+          "redactionTests": {
+            "status": "present",
+            "command": "pnpm --filter @croco/auth-clerk test",
+            "artifact": "packages/auth-clerk/src/tests/ProviderNoCredentialConformance.spec.ts",
+            "description": "No-credential diagnostics exclude configured Clerk secret samples."
+          }
+        },
+        "knownGaps": ["Recorded real Clerk liveSmoke evidence is required before certified state."]
+      },
+      {
+        "package": "@croco/tasks-qstash",
+        "contract": "@croco/tasks-core/TaskRunner",
+        "adapterCategory": "provider",
+        "runtimes": ["node", "lambda"],
+        "packageVersion": "0.0.4",
+        "state": "uncertified",
+        "evidence": {
+          "conformance": {
+            "status": "present",
+            "command": "pnpm --filter @croco/tasks-qstash test",
+            "artifact": "packages/tasks-qstash/src/tests/QStashTaskRunner.spec.ts",
+            "description": "Shared QStash task conformance covers envelope publication, validation, retryability, redaction, and optional live smoke."
+          },
+          "noCredentialSmoke": {
+            "status": "present",
+            "command": "pnpm --filter @croco/tasks-qstash test",
+            "artifact": "packages/tasks-qstash/src/tests/ProviderNoCredentialConformance.spec.ts",
+            "description": "Shared no-credential conformance verifies stable token diagnostics before QStash publish and secret-bearing header redaction."
+          },
+          "liveSmoke": {
+            "status": "missing",
+            "reason": "Optional QStash live smoke is env-gated and no reviewed real-credential run is recorded in release evidence."
+          },
+          "diagnostics": {
+            "status": "present",
+            "command": "pnpm --filter @croco/tasks-qstash test",
+            "artifact": "packages/tasks-qstash/src/tests/ProviderNoCredentialConformance.spec.ts",
+            "description": "Missing QStash token configuration reports a stable Problem before client publication."
+          },
+          "redactionTests": {
+            "status": "present",
+            "command": "pnpm --filter @croco/tasks-qstash test",
+            "artifact": "packages/tasks-qstash/src/tests/ProviderNoCredentialConformance.spec.ts",
+            "description": "No-credential Problems exclude secret-bearing default header values."
+          }
+        },
+        "knownGaps": ["liveSmoke"]
+      },
+      {
+        "package": "@croco/storage-r2",
+        "contract": "@croco/storage-core/StorageProvider",
+        "adapterCategory": "provider",
+        "runtimes": ["node", "lambda"],
+        "packageVersion": "0.0.4",
+        "state": "uncertified",
+        "evidence": {
+          "conformance": {
+            "status": "present",
+            "command": "pnpm --filter @croco/storage-r2 test"
+          },
+          "noCredentialSmoke": {
+            "status": "present",
+            "command": "pnpm --filter @croco/storage-r2 test",
+            "artifact": "packages/storage-r2/src/tests/ProviderNoCredentialConformance.spec.ts"
+          },
+          "liveSmoke": {
+            "status": "missing",
+            "reason": "Optional R2 live smoke is env-gated and no reviewed real-credential run is recorded in release evidence."
+          },
+          "diagnostics": {
+            "status": "present",
+            "command": "pnpm --filter @croco/storage-r2 test",
+            "description": "R2StorageDiagnosticsProvider tests cover readiness output and secret redaction."
+          },
+          "redactionTests": {
+            "status": "present",
+            "command": "pnpm --filter @croco/storage-r2 test",
+            "description": "Problem and diagnostics tests cover R2 access key and secret redaction."
+          }
+        },
+        "knownGaps": ["Recorded real R2 liveSmoke evidence is required before certified state."]
+      },
+      {
+        "package": "@croco/billing-polar",
+        "contract": "@croco/billing-core/BillingGateway",
+        "adapterCategory": "provider",
+        "runtimes": ["node", "lambda"],
+        "packageVersion": "0.0.4",
+        "state": "uncertified",
+        "evidence": {
+          "conformance": {
+            "status": "present",
+            "command": "pnpm --filter @croco/billing-polar test",
+            "artifact": "packages/billing-polar/src/tests/PolarBillingGateway.spec.ts",
+            "description": "Polar shared conformance covers checkout, explicit usage capability discovery, provider-deduplicated ingestion, partial batches, customer meter state, retry/terminal classification, redaction, and opt-in real-provider delivery; provider-specific tests cover webhook replay and durable journal delivery."
+          },
+          "noCredentialSmoke": {
+            "status": "present",
+            "command": "pnpm --filter @croco/billing-polar test",
+            "artifact": "packages/billing-polar/src/tests/ProviderNoCredentialConformance.spec.ts"
+          },
+          "liveSmoke": {
+            "status": "missing",
+            "reason": "Optional Polar live smoke is env-gated and no reviewed real-credential run is recorded in release evidence."
+          },
+          "diagnostics": {
+            "status": "present",
+            "command": "pnpm --filter @croco/billing-polar test",
+            "description": "PolarBillingDiagnosticsProvider tests cover readiness output, safe configuration reporting, and explicit unsupported licensed-quantity capability metadata."
+          },
+          "redactionTests": {
+            "status": "present",
+            "command": "pnpm --filter @croco/billing-polar test",
+            "description": "Diagnostics and webhook validation Problem tests cover Polar token, webhook secret, and signature-like value redaction before caller/report surfacing."
+          }
+        },
+        "knownGaps": [
+          "Recorded real Polar liveSmoke evidence is required before certified state.",
+          "Polar does not expose the @croco/billing-core licensed-quantity capability."
+        ]
+      },
+      {
+        "package": "@croco/search-meilisearch",
+        "contract": "@croco/search-core/SearchEngine",
+        "adapterCategory": "provider",
+        "runtimes": ["node", "lambda"],
+        "packageVersion": "0.0.4",
+        "state": "uncertified",
+        "evidence": {
+          "conformance": {
+            "status": "present",
+            "command": "pnpm --filter @croco/search-meilisearch test"
+          },
+          "noCredentialSmoke": {
+            "status": "present",
+            "command": "pnpm --filter @croco/search-meilisearch test",
+            "artifact": "packages/search-meilisearch/src/tests/MeilisearchDiagnosticsProvider.spec.ts"
+          },
+          "liveSmoke": {
+            "status": "missing",
+            "reason": "Optional Meilisearch live smoke is env-gated and no reviewed real-credential run is recorded in release evidence."
+          },
+          "diagnostics": {
+            "status": "present",
+            "command": "pnpm --filter @croco/search-meilisearch test",
+            "description": "MeilisearchDiagnosticsProvider tests cover readiness output without exposing host/API key material."
+          },
+          "redactionTests": {
+            "status": "present",
+            "command": "pnpm --filter @croco/search-meilisearch test",
+            "description": "Search provider tests cover upstream failure normalization and API key redaction."
+          }
+        },
+        "knownGaps": [
+          "Recorded real Meilisearch liveSmoke evidence is required before certified state."
+        ]
+      },
+      {
+        "package": "@croco/telemetry-api",
+        "contract": "@croco/telemetry-api/Trace",
+        "adapterCategory": "integration",
+        "runtimes": ["node", "lambda", "cloudflare-workers", "browser"],
+        "packageVersion": "0.1.0",
+        "state": "certified",
+        "evidence": {
+          "conformance": {
+            "status": "present",
+            "command": "pnpm --filter @croco/telemetry-api test",
+            "artifact": "packages/telemetry-api/src/tests/Trace.spec.ts"
+          },
+          "noCredentialSmoke": {
+            "status": "present",
+            "command": "pnpm --filter @croco/telemetry-api test",
+            "artifact": "packages/telemetry-api/src/tests/frontendBridge.spec.ts"
+          },
+          "liveSmoke": {
+            "status": "present",
+            "artifact": "packages/telemetry-api/README.md",
+            "description": "No external live provider credential is required; no-credential local smoke covers the certified trace and browser bridge paths."
+          },
+          "diagnostics": {
+            "status": "present",
+            "command": "pnpm --filter @croco/telemetry-api test",
+            "artifact": "packages/telemetry-api/src/tests/Trace.spec.ts"
+          },
+          "redactionTests": {
+            "status": "present",
+            "command": "pnpm --filter @croco/telemetry-api test",
+            "artifact": "packages/telemetry-api/src/tests/frontendBridge.spec.ts"
+          }
+        },
+        "knownGaps": []
+      },
+      {
+        "package": "@croco/telemetry-sdk-node",
+        "contract": "@croco/telemetry-sdk-node/TelemetryRuntime",
+        "adapterCategory": "integration",
+        "runtimes": ["node", "lambda"],
+        "packageVersion": "0.0.4",
+        "state": "certified",
+        "evidence": {
+          "conformance": {
+            "status": "present",
+            "command": "pnpm --filter @croco/telemetry-sdk-node test",
+            "artifact": "packages/telemetry-sdk-node/src/tests/TelemetryRuntime.spec.ts"
+          },
+          "noCredentialSmoke": {
+            "status": "present",
+            "command": "pnpm --filter @croco/telemetry-sdk-node test",
+            "artifact": "packages/telemetry-sdk-node/src/tests/ProviderNoCredentialConformance.spec.ts"
+          },
+          "liveSmoke": {
+            "status": "present",
+            "artifact": "packages/telemetry-sdk-node/README.md",
+            "description": "Live OTLP export is env-gated by exporter credentials/endpoints; no-credential Lambda preset and forceFlush behavior stay covered in default tests."
+          },
+          "diagnostics": {
+            "status": "present",
+            "command": "pnpm --filter @croco/telemetry-sdk-node test",
+            "artifact": "packages/telemetry-sdk-node/src/tests/TelemetryRuntime.spec.ts"
+          },
+          "redactionTests": {
+            "status": "present",
+            "command": "pnpm --filter @croco/telemetry-sdk-node test",
+            "artifact": "packages/telemetry-sdk-node/src/tests/TelemetryProblems.spec.ts"
+          }
+        },
+        "knownGaps": []
+      },
+      {
+        "package": "@croco/transports-http",
+        "contract": "@croco/transports-http/HttpTransport",
+        "adapterCategory": "transport",
+        "runtimes": ["node", "lambda"],
+        "packageVersion": "0.0.4",
+        "state": "certified",
+        "evidence": {
+          "conformance": {
+            "status": "present",
+            "command": "pnpm --filter @croco/transports-http test",
+            "artifact": "packages/transports-http/src/tests/HttpTransportIntegration.spec.ts"
+          },
+          "noCredentialSmoke": {
+            "status": "present",
+            "command": "pnpm --filter @croco/transports-http test",
+            "artifact": "packages/transports-http/src/tests/HealthCheck.spec.ts"
+          },
+          "liveSmoke": {
+            "status": "present",
+            "artifact": "packages/transports-http/README.md",
+            "description": "Operational live and diagnostics smoke is token/env-gated; local no-credential health endpoints stay covered by default tests."
+          },
+          "diagnostics": {
+            "status": "present",
+            "command": "pnpm --filter @croco/transports-http test",
+            "artifact": "packages/transports-http/src/tests/OperationalEndpoints.spec.ts"
+          },
+          "redactionTests": {
+            "status": "present",
+            "command": "pnpm --filter @croco/transports-http test",
+            "artifact": "packages/transports-http/src/tests/OperationalEndpoints.spec.ts"
+          }
+        },
+        "knownGaps": []
+      }
+    ]
+  }
+}

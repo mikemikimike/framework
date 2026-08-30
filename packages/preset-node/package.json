@@ -1,0 +1,48 @@
+{
+  "name": "@croco/preset-node",
+  "version": "0.0.4",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/croco-dev/framework.git",
+    "directory": "packages/preset-node"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "commonjs",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.mjs",
+        "require": "./dist/index.js"
+      },
+      "./entry": {
+        "types": "./dist/entry.d.ts",
+        "import": "./dist/entry.mjs",
+        "require": "./dist/entry.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup",
+    "lint": "oxlint .",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@croco/framework-preset": "workspace:*",
+    "@croco/problems-core": "workspace:*",
+    "@hono/node-server": "^1.19.17",
+    "hono": "^4.12.34"
+  },
+  "devDependencies": {
+    "tsup": "8.5.1",
+    "vitest": "4.1.8"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "name": "@croco/transports-cloudflare-workers",
+  "version": "0.0.4",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/croco-dev/framework.git",
+    "directory": "packages/transports-cloudflare-workers"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "commonjs",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.mjs",
+        "require": "./dist/index.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --minify --clean --dts",
+    "test": "vitest run --exclude src/tests/PublishedWorkerTypes.spec.ts",
+    "test:published": "vitest run src/tests/PublishedWorkerTypes.spec.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint ."
+  },
+  "dependencies": {
+    "@cloudflare/workers-types": "^4.0.0",
+    "@croco/transports-http": "workspace:*"
+  },
+  "devDependencies": {
+    "@croco/framework-context": "workspace:*",
+    "@croco/framework-logger": "workspace:*",
+    "@croco/protocols-rest": "workspace:*",
+    "reflect-metadata": "^0.2.2",
+    "vitest": "4.1.8"
+  },
+  "vitest": {
+    "include": [
+      "src/**/*.spec.ts"
+    ]
+  }
+}

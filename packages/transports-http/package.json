@@ -1,0 +1,62 @@
+{
+  "name": "@croco/transports-http",
+  "version": "0.0.4",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/croco-dev/framework.git",
+    "directory": "packages/transports-http"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "commonjs",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.mjs",
+        "require": "./dist/index.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --minify --clean --dts",
+    "lint": "oxlint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --exclude src/tests/PublishedListen.spec.ts",
+    "test:published": "vitest run src/tests/PublishedListen.spec.ts",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@croco/diagnostics-core": "workspace:*",
+    "@croco/events-core": "workspace:*",
+    "@croco/framework-context": "workspace:*",
+    "@croco/framework-logger": "workspace:*",
+    "@croco/health-core": "workspace:*",
+    "@croco/problems-core": "workspace:*",
+    "@croco/protocols-core": "workspace:*",
+    "@croco/protocols-rest": "workspace:*",
+    "@croco/ratelimit-core": "workspace:*",
+    "@hono/node-server": "^1.19.17",
+    "@opentelemetry/api": "^1.9.0",
+    "@types/aws-lambda": "^8.10.0",
+    "hono": "^4.12.34",
+    "reflect-metadata": "^0.2.2",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@croco/framework-routes": "workspace:*",
+    "vitest": "4.1.8"
+  },
+  "vitest": {
+    "include": [
+      "src/**/*.test.ts",
+      "src/**/*.spec.ts"
+    ]
+  }
+}

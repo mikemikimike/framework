@@ -1,0 +1,43 @@
+{
+  "name": "@croco/preset-cloudflare",
+  "version": "0.0.4",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/croco-dev/framework.git",
+    "directory": "packages/preset-cloudflare"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "commonjs",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "publishConfig": {
+    "main": "./dist/index.mjs",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.mjs"
+      },
+      "./fetch": {
+        "types": "./dist/fetch.d.ts",
+        "import": "./dist/fetch.mjs"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup && cp dist/index.d.mts dist/index.d.ts && cp dist/fetch.d.mts dist/fetch.d.ts",
+    "lint": "oxlint .",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@croco/framework-preset": "workspace:*"
+  },
+  "devDependencies": {
+    "tsup": "8.5.1",
+    "vitest": "4.1.8"
+  }
+}

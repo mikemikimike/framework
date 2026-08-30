@@ -1,0 +1,89 @@
+{
+  "name": "@croco/testing",
+  "version": "0.0.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/croco-dev/framework.git",
+    "directory": "packages/testing"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "commonjs",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.mjs",
+        "require": "./dist/index.js"
+      },
+      "./drizzle": {
+        "types": "./dist/drizzle.d.ts",
+        "import": "./dist/drizzle.mjs",
+        "require": "./dist/drizzle.js"
+      },
+      "./notifications": {
+        "types": "./dist/notifications.d.ts",
+        "import": "./dist/notifications.mjs",
+        "require": "./dist/notifications.js"
+      },
+      "./executable-assurance": {
+        "types": "./dist/executable-assurance.d.ts",
+        "import": "./dist/executable-assurance.mjs",
+        "require": "./dist/executable-assurance.js"
+      },
+      "./playwright-reporter": {
+        "types": "./dist/playwright-reporter.d.ts",
+        "import": "./dist/playwright-reporter.mjs",
+        "require": "./dist/playwright-reporter.js"
+      },
+      "./vitest-reporter": {
+        "types": "./dist/vitest-reporter.d.ts",
+        "import": "./dist/vitest-reporter.mjs",
+        "require": "./dist/vitest-reporter.js"
+      },
+      "./schemas/test-evidence-v1.json": "./dist/schemas/test-evidence-v1.schema.json",
+      "./schemas/test-evidence-bundle-v1.json": "./dist/schemas/test-evidence-bundle-v1.schema.json"
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts src/drizzle.ts src/notifications.ts src/executable-assurance.ts src/playwright-reporter.ts src/vitest-reporter.ts --format esm,cjs --minify --clean --dts && node scripts/copy-schemas.mjs",
+    "lint": "oxlint .",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@croco/auth-core": "workspace:*",
+    "@croco/billing-core": "workspace:*",
+    "@croco/diagnostics-core": "workspace:*",
+    "@croco/events-core": "workspace:*",
+    "@croco/events-inmemory": "workspace:*",
+    "@croco/framework-context": "workspace:*",
+    "@croco/framework-logger": "workspace:*",
+    "@croco/framework-routes": "workspace:*",
+    "@croco/llm-core": "workspace:*",
+    "@croco/openapi-spec": "workspace:*",
+    "@croco/problems-core": "workspace:*",
+    "@croco/protocols-core": "workspace:*",
+    "@croco/ratelimit-core": "workspace:*",
+    "@croco/storage-core": "workspace:*",
+    "@croco/telemetry-api": "workspace:*",
+    "@croco/transports-http": "workspace:*",
+    "@opentelemetry/api": "^1.9.0",
+    "fast-check": "^4.9.0",
+    "reflect-metadata": "^0.2.2",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@croco/preset-cloudflare": "workspace:*",
+    "@croco/protocols-rest": "workspace:*",
+    "@croco/retry-core": "workspace:*",
+    "tsup": "8.5.1",
+    "vitest": "4.1.8"
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "name": "@croco/metering-core",
+  "version": "0.0.4",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/croco-dev/framework.git",
+    "directory": "packages/metering-core"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.mjs",
+        "require": "./dist/index.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --minify --clean --dts",
+    "test": "vitest run --exclude src/tests/RedisMetering.integration.spec.ts",
+    "test:live": "CROCO_TEST_REAL_RESOURCES=1 vitest run src/tests/RedisMetering.integration.spec.ts",
+    "test:real": "CROCO_TEST_REAL_RESOURCES=1 vitest run src/tests/RedisMetering.integration.spec.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint ."
+  },
+  "dependencies": {
+    "@croco/events-core": "workspace:*",
+    "@croco/framework-context": "workspace:*",
+    "@croco/framework-logger": "workspace:*",
+    "@croco/problems-core": "workspace:*",
+    "reflect-metadata": "^0.2.2",
+    "ulid": "^3.0.2"
+  },
+  "devDependencies": {
+    "@croco/testing-resources": "workspace:*",
+    "tsup": "^8.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "4.1.8"
+  }
+}

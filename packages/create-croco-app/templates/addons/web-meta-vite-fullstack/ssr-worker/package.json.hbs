@@ -1,0 +1,32 @@
+{
+  "name": "{{scope}}/ssr-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build --outDir dist/client && vite build --ssr src/index.ts --outDir dist --emptyOutDir false",
+    "preview": "vite preview --outDir dist/client",
+    "presentation:smoke": "tsx src/smoke/presentationSmoke.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@croco/meta-vite": "workspace:*",
+    "@croco/frontend-react": "workspace:*",
+    "@croco/frontend-cloudflare": "workspace:*",
+    "@croco/problems-core": "workspace:*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250214.0",
+    "@types/node": "^22",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "happy-dom": "^20.10.6",
+    "tsx": "^4.20.3",
+    "typescript": "^6.0.3",
+    "vite": "^6.4.3"
+  }
+}

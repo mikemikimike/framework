@@ -1,0 +1,12 @@
+{
+  "exclude": ["node_modules"],
+  "extends": "../../tsconfig/tsconfig.node.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "paths": {
+      "@croco/problems-core": ["../problems-core/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

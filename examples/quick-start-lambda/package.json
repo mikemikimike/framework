@@ -1,0 +1,25 @@
+{
+  "name": "@croco-example/quick-start-lambda",
+  "version": "0.0.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@croco/auth-core": "workspace:*",
+    "@croco/framework-context": "workspace:*",
+    "@croco/metering-core": "workspace:*",
+    "@croco/protocols-rest": "workspace:*",
+    "@croco/ratelimit-core": "workspace:*",
+    "@croco/telemetry-sdk-node": "workspace:*",
+    "@croco/transports-http": "workspace:*",
+    "reflect-metadata": "^0.2.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "^4.19.0",
+    "typescript": "^6.0.3"
+  }
+}

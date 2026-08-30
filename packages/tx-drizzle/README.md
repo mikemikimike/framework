@@ -1,0 +1,155 @@
+# @croco/tx-drizzle
+
+Drizzle ORM용 `@croco/tx-core` 트랜잭션 어댑터입니다. Drizzle의 `db.transaction`/`tx.transaction(savepoint)`을 `tx-core`에 연결합니다.
+
+## 설치
+
+```bash
+pnpm add @croco/tx-drizzle @croco/tx-core drizzle-orm typedi
+```
+
+## 사용법
+
+### 1. Drizzle DB 생성 및 어댑터 연결
+
+```ts
+import "reflect-metadata";
+import { Container } from "typedi";
+import { TxManager } from "@croco/tx-core";
+import { createDrizzleTxAdapter } from "@croco/tx-drizzle";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const db = drizzle(pool);
+
+const adapter = createDrizzleTxAdapter(db);
+const txManager = new TxManager(adapter, { defaultNesting: "join" });
+
+Container.set(TxManager, txManager);
+```
+
+### 2. TxManager 등록
+
+```ts
+import 'reflect-metadata';
+import { Container } from 'typedi';
+import { TxManager } from '@croco/tx-core';
+import { createDrizzleTxAdapter } from '@croco/tx-drizzle';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const db = drizzle(pool);
+
+const adapter = createDrizzleTxAdapter(db);
+const txManager = new TxManager(adapter, { defaultNesting: 'join' });
+
+Container.set(TxManager, txManager);
+      const adapter = createDrizzleTxAdapter(db);
+      const txManager = new TxManager(adapter, { defaultNesting: 'join' });
+      Container.set(TxManager, txManager);
+    },
+  ],
+});
+```
+
+### 3. 서비스에서 @Transactional 사용
+
+```ts
+import { Service } from "typedi";
+import { Transactional, TxManager } from "@croco/tx-core";
+
+@Service()
+class UserService {
+  constructor(private readonly txManager: TxManager<typeof db>) {}
+
+  @Transactional()
+  async createUser(name: string) {
+    const client = this.txManager.getClient()!;
+    await client.insert(users).values({ name });
+  }
+
+  @Transactional({ nesting: "savepoint" })
+  async updateUserWithSavepoint(id: string, name: string) {
+    const client = this.txManager.getClient()!;
+    await client.update(users).set({ name }).where(eq(users.id, id));
+  }
+}
+```
+
+## API
+
+### createDrizzleTxAdapter(db)
+
+Drizzle DB 인스턴스를 받아 `TxAdapter`를 반환합니다.
+
+```ts
+import { createDrizzleTxAdapter } from "@croco/tx-drizzle";
+
+const adapter = createDrizzleTxAdapter(db);
+```
+
+반환된 어댑터는 다음을 지원합니다:
+
+- `transaction(fn, options?)`: `db.transaction` 호출
+- `savepoint(client, fn, options?)`: `tx.transaction` 호출 (중첩 트랜잭션). 런타임 transaction client가 `transaction()`을 제공하지 않으면 `SavepointUnsupportedProblem`으로 즉시 실패
+- `supportsSavepoint()`: `true` 반환. 단, 실제 중첩 트랜잭션 실행은 런타임 transaction client의 `transaction()` 지원이 필요
+
+### 타입 유틸리티
+
+```ts
+import { InferTxClient, InferTxOptions } from "@croco/tx-drizzle";
+
+type TxClient = InferTxClient<typeof db>;
+type TxOptions = InferTxOptions<typeof db>;
+```
+
+### PostgreSQL RLS
+
+`createRlsPolicy`와 `createRlsTxAdapter`는 동일한 PostgreSQL 설정 키 규칙을 사용하며, 잘못된 설정은 SQL 또는 트랜잭션이 실행되기 전에 `RlsConfigurationProblem`으로 거부합니다. Problem에는 잘못된 필드 이름만 포함되고 설정 값은 포함되지 않습니다.
+
+- 테이블 이름: `table` 또는 `schema.table`
+- 테넌트 컬럼과 관리자 역할: 단일 식별자
+- 설정 키: 정확히 `namespace.parameter` 두 부분
+- 각 식별자 부분: `[A-Za-z_][A-Za-z0-9_$]*`, 최대 63 UTF-8 바이트
+- 미리 따옴표 처리된 이름은 허용하지 않습니다. 논리 이름을 전달하면 헬퍼가 PostgreSQL 식별자 인용을 적용합니다.
+- 정책 이름은 테이블의 마지막 부분에 `_tenant_isolation`을 붙여 생성하며, 생성된 이름도 63바이트 제한을 지켜야 합니다.
+
+```ts
+const policySql = createRlsPolicy({
+  tableName: "Tenant.Order",
+  tenantColumn: "tenant_id",
+  configKey: "app.current_tenant",
+  adminRoles: ["app_admin", "support_admin"],
+});
+
+const adapter = createRlsTxAdapter(db, tenantProvider, {
+  configKey: "app.current_tenant",
+});
+```
+
+런타임 어댑터는 `set_config(name, value, true)`를 파라미터화하여 현재 트랜잭션 범위에만 테넌트 값을 설정합니다.
+
+`debug: true`는 RLS 설정 직전에 진단 로그를 기록합니다. `logger`를 직접 주입할 수 있으며, 생략하면 프레임워크 컨테이너에서 `Logger`를 해석합니다. 디버그가 요청된 상태에서 로거를 해석할 수 없거나 로그 기록이 실패하면 `RlsDebugLoggingProblem`으로 명시적으로 실패합니다. `debug`가 꺼져 있으면 로거가 없어도 트랜잭션 동작은 바뀌지 않습니다.
+
+```ts
+const adapter = createRlsTxAdapter(db, tenantProvider, {
+  debug: true,
+  logger,
+});
+```
+
+## Dialect 지원
+
+이 패키지는 dialect-agnostic으로 설계되어 Drizzle이 지원하는 모든 데이터베이스에서 동작합니다:
+
+- PostgreSQL
+- MySQL
+- SQLite
+
+각 dialect의 트랜잭션 옵션은 Drizzle의 타입 시그니처에서 자동으로 추론됩니다.
+
+## Peer Dependencies
+
+- `drizzle-orm` >=0.30.0

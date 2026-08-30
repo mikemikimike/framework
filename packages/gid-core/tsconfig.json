@@ -1,0 +1,5 @@
+{
+  "exclude": ["node_modules", "src/tests/fixtures"],
+  "extends": "../../tsconfig/tsconfig.node.json",
+  "include": ["src/**/*.ts"]
+}

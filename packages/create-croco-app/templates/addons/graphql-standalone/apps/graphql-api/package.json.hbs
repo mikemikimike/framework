@@ -1,0 +1,29 @@
+{
+  "name": "{{scope}}/graphql-api",
+  "version": "0.0.1",
+  "private": true,
+  "type": "commonjs",
+  "main": "./src/index.ts",
+  "scripts": {
+    "build": "pnpm contract:check && tsup src/index.ts --format cjs --clean",
+    "contract:check": "tsx src/graphql-contract.ts --check",
+    "contract:snapshot": "tsx src/graphql-contract.ts --write",
+    "dev": "tsx watch src/index.ts",
+    "typecheck": "pnpm contract:check && tsc --noEmit"
+  },
+  "dependencies": {
+    "@apollo/server": "^4.12.2",
+    "@croco/protocols-graphql": "workspace:*",
+    "@croco/telemetry-sdk-node": "workspace:*",
+    "graphql": "^16.0.0",
+    "type-graphql": "^2.0.0-rc.3",
+    "typedi": "^0.10.0",
+    "reflect-metadata": "^0.2.0",
+    "{{scope}}/provider-database": "workspace:*"
+  },
+  "devDependencies": {
+    "tsup": "^8.5.1",
+    "tsx": "^4.0.0",
+    "typescript": "^6.0.3"
+  }
+}

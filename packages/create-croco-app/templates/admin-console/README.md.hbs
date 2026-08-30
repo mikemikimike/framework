@@ -1,0 +1,107 @@
+# {{projectName}}
+
+Croco admin console starter입니다. REST API, Vite React admin app, contract-first generated client, RFC 7807 Problem 상태, tenant-scoped resource table, form action, operations timeline, Tenant 360 workspace, monetization plan review/publish, append-only credit operations, lifecycle automation operations, outbound webhook reliability console을 zero-credential workspace로 연결합니다. This is not a marketing landing page.
+
+이 preset은 운영 콘솔의 반복 루프를 먼저 보여줍니다: tenant 선택, in-memory source와 fake provider로 Tenant 360 상태 확인, 사용자 초대, 실패한 조회의 Problem 확인, operations timeline으로 복구 상태 추적. Production auth provider, persistent storage migration, provider dashboard embedding, external credentials는 비범위입니다.
+
+## Quickstart
+
+```bash
+pnpm install
+pnpm admin:smoke
+pnpm dev:api
+pnpm dev:web
+```
+
+- API 서버: `http://localhost:3000`
+- Admin web: Vite dev server. Local dev에서 `/admin/*` 요청은 API 서버로 proxy됩니다.
+- Generated client: `pnpm contract:client`가 `libs/shared/provider-rpc/src/admin.ts`를 생성합니다.
+- Zero-credential smoke: `pnpm admin:smoke`
+- Browser setup: `pnpm test:browser:install`
+- Real-Chromium component tests: `pnpm test:component`
+- Full-stack browser journeys: `pnpm test:journey`
+- Lint: `pnpm lint`
+
+생성 workspace는 Croco 저장소 전용 Oxlint plugin/config에 의존하지 않고 즉시 lint할 수 있도록 정확히 고정된 Biome toolchain을 사용합니다.
+
+## Primary Workflow
+
+1. `tenant_acme` 또는 `tenant_globex`를 선택합니다.
+2. Tenant 360 workspace에서 plan version, usage/seat limits, onboarding, health, operations, engagement extension을 확인합니다.
+3. Credit operations console에서 실제 in-memory 원장의 grant, reserve, partial commit, expiry, refund와 grant allocation을 확인하고 actor, reason, idempotency key, ledger position이 필요한 append-only action을 실행합니다.
+4. Lifecycle automation console에서 exact rule version, descriptor evidence, production match, cooldown suppression, audited pause/resume, redacted dry-run evidence를 확인합니다.
+5. Plan release console에서 code-declared pricing fields와 catalog keys만 편집하고, structural/provider diagnostics, semantic diff, impact evidence, stale review invalidation, blocked/corrected/scheduled publication을 확인합니다.
+6. Users resource table에서 tenant별 admin 사용자를 확인합니다.
+7. Invite form으로 새 사용자를 생성합니다.
+8. Missing user probe가 `admin-console/user-not-found` Problem 상태를 표시합니다.
+9. Outbound webhook reliability console에서 endpoint secret version, logical event, delivery, attempt, retry classification을 분리해 확인합니다.
+10. `pnpm admin:smoke`의 fake endpoint transport가 success, timeout, 429 retry, permanent 4xx를 분류하고 실제 in-memory core runtime으로 rotation metadata와 idempotent audited replay를 검증합니다.
+11. 같은 smoke가 credit grant → reserve → partial commit/release → expiry → consume/refund를 실행하고, append-only position, allocation evidence, idempotent replay, duplicate conflict, stale refresh, committed event-publication recovery를 검증합니다.
+12. Operations timeline에서 invite와 Problem event가 남았는지 확인합니다.
+
+## Recovery States
+
+- API unavailable: resource table과 timeline은 마지막 성공 상태를 유지하고 상단 alert에 네트워크 실패를 표시합니다.
+- Missing user: generated `getUserResult` client가 declared Problem branch를 반환하며 UI는 `admin-console/user-not-found` code와 recovery action을 표시합니다.
+- Credit stale ledger: 모든 write는 표시된 ledger position을 optimistic input으로 보내며 `credits-core/stale-ledger-position`이면 현재 원장을 새로고침한 뒤 다시 확인합니다.
+- Credit duplicate conflict: 같은 idempotency key가 다른 amount, expiry, restriction, reference에 재사용되면 `credits-core/duplicate-conflict` 증거를 유지하고 새 키로 자동 재시도하지 않습니다.
+- Credit partial/provider failure: 일부 history가 없거나 store가 실패한 상태는 empty balance로 표시하지 않습니다. 읽은 ledger prefix와 Problem을 함께 보여주며 write action은 숨깁니다.
+- Lifecycle stale descriptor: fingerprint나 revision 변경은 `admin-react/lifecycle-action-intent-stale`을 반환합니다. 콘솔을 새로고침해 현재 descriptor를 다시 검토한 뒤 실행합니다.
+- Lifecycle permission denied: `lifecycle:read`, `lifecycle:write`, `lifecycle:dry-run` 권한이 없으면 필요한 권한과 stable Problem code를 표시하고 해당 컨트롤을 비활성화합니다.
+- Lifecycle cooldown suppression: cooldown 구간의 signal은 `suppressed-cooldown` outcome으로 남고 action은 dispatch되지 않습니다.
+- Lifecycle dry-run failure: 생성 demo의 잘못된 fixture는 `admin-react/lifecycle-dry-run-fixture-not-found`로 표시되며 production action이나 cooldown을 소비하지 않습니다. `admin-react/lifecycle-pasted-context-invalid`는 서버 측 pasted-context validator를 구성한 애플리케이션을 위한 framework-level contract입니다.
+- Lifecycle retryable failure: admin-ops recovery 계약이 retry/replay를 안전하다고 선언한 run에만 복구 컨트롤을 표시합니다.
+- Plan review invalidation: draft revision이 바뀌면 이전 review evidence로 publish하거나 schedule할 수 없습니다. 현재 semantic diff와 structural/provider validation을 다시 검토합니다.
+- Plan validation failure: blocking diagnostics는 warning과 별도 alert로 표시되며 provider/repository Problem은 빈 validation 결과로 대체되지 않습니다.
+- Plan publish confirmation: publish와 schedule은 permission, actor, reason, idempotency key, exact reviewed revision을 요구합니다. stale conflict는 local draft와 latest server evidence를 모두 유지합니다.
+- Contract drift: `pnpm contract:verify`가 snapshot diff, canonical graph, Project Map manifest bundle, OpenAPI/client output drift, generated client typecheck를 쓰기 없이 검사합니다. 의도한 출력 변경은 `pnpm codegen`으로 반영합니다.
+- DI graph drift: 의도적으로 갱신할 때 `pnpm di:graph`를 실행합니다. `pnpm di:verify`는 기존 `.croco/build/di-graph.manifest.json`과 Project Map 산출물을 변경하지 않은 채 검사하고 `croco doctor --json`을 실행합니다.
+
+## Contract Commands
+
+```bash
+pnpm contract:snapshot
+pnpm contract:verify
+pnpm codegen
+```
+
+`contract:client`는 admin controller 계약에서 React Query hook을 포함한 fetch client를 생성합니다. Admin web은 `{{scope}}/provider-rpc`의 `adminClient`와 generated output types를 직접 사용하므로 `typecheck`와 `build`는 codegen을 먼저 실행합니다.
+`contract:coverage`는 같은 controller 계약에서 `contract-graph.coverage.json`을 써서 OpenAPI/RPC consumer coverage diagnostics를 남깁니다.
+`codegen`은 Project Map과 `.croco/manifest` inspectable bundle을 갱신한 뒤 OpenAPI/RPC outputs를 생성합니다. `contract:verify`는 이 산출물들을 다시 쓰지 않고 검사합니다.
+Generated OpenAPI/RPC commands run strict ContractGraph schema checks by default and pass `--fail-on-diagnostics`, so strict Problem contract diagnostics block generated artifacts. `--compatibility-schemas` and `--compatibility-problems` are migration-only opt-outs for legacy routes, not generated app CI settings.
+
+## Structure
+
+```text
+apps/api-server/src/controllers/AdminController.ts  admin resource and operations REST contract
+apps/api-server/src/admin.ts                        in-memory admin runtime and timeline
+apps/console-web/src/App.tsx                        generated-client admin console
+apps/console-web/src/CreditOperationsDemo.tsx       append-only in-memory credit ledger and audited actions
+apps/console-web/src/TenantWorkspaceDemo.tsx         in-memory Tenant 360 sources and fake provider fixture
+apps/console-web/src/WebhookReliabilityDemo.tsx      fake outbound webhook operations states
+apps/console-web/src/LifecycleAutomationDemo.tsx      versioned rule operations and dry-run fixture
+apps/console-web/src/PlanReleaseDemo.tsx              fake-provider plan draft/review/publish workflow
+apps/console-web/src/test                           fail-closed MSW browser boundary
+tests/journeys                                     Playwright success and Problem journeys
+libs/shared/provider-rpc/src/admin.ts               generated by pnpm contract:client
+```
+
+Vitest Browser Mode는 component test를 jsdom이 아닌 Chromium에서 실행합니다. MSW는
+등록되지 않은 API URL을 오류로 처리합니다. Playwright 실패는 trace, screenshot,
+browser console error, 실패한 network request를 `test-results/`에 보존하며, 생성된
+GitHub Actions workflow는 두 shard의 blob report를 하나의 HTML report로 병합합니다.
+이 browser baseline은 `@croco/testing` core API와 분리되어 있어 스크립트와 설정 파일을
+교체하거나 제거할 수 있습니다.
+
+## Validation
+
+```bash
+pnpm admin:smoke
+pnpm test:browser:install
+pnpm test
+pnpm test:journey
+pnpm typecheck
+pnpm build
+pnpm contract:verify
+pnpm di:verify
+```

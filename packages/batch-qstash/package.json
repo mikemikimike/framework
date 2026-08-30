@@ -1,0 +1,45 @@
+{
+  "name": "@croco/batch-qstash",
+  "version": "0.0.4",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/croco-dev/framework.git",
+    "directory": "packages/batch-qstash"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "commonjs",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.mjs",
+        "require": "./dist/index.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --minify --clean --dts",
+    "lint": "oxlint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@croco/batch-core": "workspace:*",
+    "@croco/execution-core": "workspace:*",
+    "@croco/problems-core": "workspace:*",
+    "@upstash/qstash": "^2.0.0"
+  },
+  "devDependencies": {
+    "@croco/testing": "workspace:*",
+    "tsup": "^8.0.0",
+    "vitest": "4.1.8"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "EventBusConfig.start (10 handlers)": {
+    "p75": 0.0014330000000200016
+  },
+  "EventPublisher.publishNow single event": {
+    "p75": 0.0016829999999572465
+  },
+  "DefaultHandlerResolver.resolve × 10": {
+    "p75": 0.00007999999979801942
+  },
+  "CrocoApp constructor": {
+    "p75": 0.008174999999937427
+  },
+  "CrocoApp lambdaHandler (10 controllers)": {
+    "p75": 0.2584429999999429
+  },
+  "Lambda cold-start simulation": {
+    "p75": 0.4180870000000141
+  },
+  "Lambda cold-start with headers": {
+    "p75": 0.3696549999999661
+  },
+  "Lambda cold-start with binary body": {
+    "p75": 0.33912800000007337
+  },
+  "Lambda cold-start with query params": {
+    "p75": 0.30128400000012334
+  },
+  "Lambda cold-start with authorizer context": {
+    "p75": 0.2998139999999694
+  },
+  "Lambda cold-start realistic scenario": {
+    "p75": 0.2992019999992408
+  },
+  "Container.get singleton (cold)": {
+    "p75": 0.07025099999998474
+  },
+  "Container.register × 50 components": {
+    "p75": 3.2280520000001616
+  },
+  "Container.validate (50 components)": {
+    "p75": 3.389411999999993
+  },
+  "Container.get singleton (warm)": {
+    "p75": 0.001633000000310858
+  },
+  "TelemetryRuntime.init (lambda preset)": {
+    "p75": 1.0944030000000566
+  },
+  "lambdaPreset config creation": {
+    "p75": 0.001422000000047774
+  }
+}

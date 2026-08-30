@@ -1,0 +1,52 @@
+{
+  "name": "@croco/frontend-cloudflare",
+  "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/croco-dev/framework.git",
+    "directory": "packages/frontend-cloudflare"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "main": "./dist/worker.js",
+  "types": "./dist/worker.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/worker.d.ts",
+      "import": "./dist/worker.js"
+    }
+  },
+  "publishConfig": {
+    "main": "./dist/worker.js",
+    "types": "./dist/worker.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/worker.d.ts",
+        "import": "./dist/worker.js",
+        "require": "./dist/worker.cjs"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint ."
+  },
+  "dependencies": {
+    "@croco/meta-vite": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250214.0",
+    "@croco/frontend-react": "workspace:*",
+    "vitest": "^4.1.8"
+  },
+  "vitest": {
+    "include": [
+      "src/**/*.spec.ts"
+    ]
+  }
+}

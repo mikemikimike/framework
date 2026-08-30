@@ -1,0 +1,1735 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - trunk
+  push:
+    branches:
+      - trunk
+  workflow_dispatch:
+    inputs:
+      cacheable_failure_class:
+        description: Cacheable CI equivalence failure class
+        required: true
+        default: none
+        type: choice
+        options:
+          - none
+          - core-verification
+          - generated-apps
+          - package-artifacts
+          - coverage-security
+          - validate-synthesis
+
+permissions:
+  contents: read
+
+env:
+  # renovate: datasource=docker depName=ghcr.io/gitleaks/gitleaks
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.23.0@sha256:b4b81841085b4060054a71155500a340e3d2e2a5995c186546649e3efd80b84e
+  CROCO_CACHEABLE_FAILURE_CLASS: ${{ inputs.cacheable_failure_class || 'none' }}
+
+concurrency:
+  group: ci-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repository-contracts:
+    needs: changes
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify immutable candidate checkout
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+        run: >-
+          node --experimental-strip-types scripts/ci-verification-identity.mts assert
+          --event "$GITHUB_EVENT_NAME"
+          --base "$VERIFICATION_BASE"
+          --head "$VERIFICATION_HEAD"
+          --candidate "$VERIFICATION_CANDIDATE"
+          --checkout HEAD
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Check authoritative test inventory
+        run: pnpm test-inventory:check
+      - name: Check verification policy
+        run: pnpm verification-policy:check
+      - name: Run repository contract tests
+        run: >-
+          pnpm exec vitest run
+          scripts/tests/test-inventory.spec.ts
+          scripts/tests/verification-policy.spec.ts
+          scripts/tests/branch-protection-policy.spec.ts
+          scripts/tests/ci-workflow.spec.ts
+          scripts/tests/ci-verification-identity.spec.ts
+          scripts/tests/benchmark-workflow.spec.ts
+          scripts/tests/repository-policy-audit-workflow.spec.ts
+
+  validate:
+    needs: changes
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      NPM_CONFIG_PROVENANCE: "true"
+
+    steps:
+      - name: Require successful change classification
+        shell: bash
+        env:
+          CHANGE_CLASSIFICATION_RESULT: ${{ needs.changes.result }}
+        run: |
+          if [ "$CHANGE_CLASSIFICATION_RESULT" != "success" ]; then
+            echo "::error::Change classification concluded $CHANGE_CLASSIFICATION_RESULT; validate cannot authorize this revision."
+            exit 1
+          fi
+
+      - name: Start validate performance measurement
+        shell: bash
+        run: echo "CROCO_VALIDATE_MEASUREMENT_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify immutable candidate checkout
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+        run: >-
+          node --experimental-strip-types scripts/ci-verification-identity.mts assert
+          --event "$GITHUB_EVENT_NAME"
+          --base "$VERIFICATION_BASE"
+          --head "$VERIFICATION_HEAD"
+          --candidate "$VERIFICATION_CANDIDATE"
+          --checkout HEAD
+
+      - name: Initialize beta spine promotion evidence
+        env:
+          SPINE_PROMOTION_COMMIT_SHA: ${{ github.sha }}
+          SPINE_PROMOTION_RUN_ATTEMPT: ${{ github.run_attempt }}
+          SPINE_PROMOTION_RUN_ID: ${{ github.run_id }}
+        run: |
+          mkdir -p ci-reports/package-quality
+          node -e 'const fs = require("node:fs"); fs.writeFileSync("ci-reports/package-quality/spine-promotion-run.json", JSON.stringify({ commitSha: process.env.SPINE_PROMOTION_COMMIT_SHA, runId: process.env.SPINE_PROMOTION_RUN_ID, runAttempt: process.env.SPINE_PROMOTION_RUN_ATTEMPT, startedAt: new Date().toISOString() }, null, 2) + "\n")'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: Restore Turbo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
+            turbo-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm --dir packages/docs run playwright:install
+
+      - name: Production dependency audit report
+        id: security_audit_advisory
+        shell: bash
+        continue-on-error: true
+        run: |
+          mkdir -p ci-reports/security
+          start=$(date +%s)
+          set +e
+          pnpm audit:prod > ci-reports/security/pnpm-audit-prod.txt 2>&1
+          exit_code=$?
+          set -e
+          end=$(date +%s)
+          duration=$((end - start))
+          {
+            echo "exit_code=$exit_code"
+            echo "duration_seconds=$duration"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$exit_code" -ne 0 ]; then
+            echo "::warning::pnpm audit:prod reported production vulnerabilities. CI keeps the raw audit advisory-only and uploads security-report; release publish gates run pnpm security:audit-policy as the blocker."
+          fi
+          exit "$exit_code"
+
+      - name: Security Gitleaks acceptance smoke
+        run: pnpm security:gitleaks-smoke
+
+      - name: Secret scan blocking report
+        id: security_gitleaks
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p ci-reports/security
+          : > ci-reports/security/gitleaks.txt
+          printf '%s\n' '{"version":"2.1.0","runs":[]}' > ci-reports/security/gitleaks.sarif
+          start=$(date +%s)
+          set +e
+          docker run --rm -v "$PWD:/repo" "${{ env.GITLEAKS_IMAGE }}" detect --source /repo --redact --no-banner --log-opts=HEAD --report-format sarif --report-path /repo/ci-reports/security/gitleaks.sarif > ci-reports/security/gitleaks.txt 2>&1
+          exit_code=$?
+          set -e
+          end=$(date +%s)
+          duration=$((end - start))
+          {
+            echo "exit_code=$exit_code"
+            echo "duration_seconds=$duration"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$exit_code" -ne 0 ]; then
+            echo "::error::Gitleaks secret scanning failed. Review the redacted SARIF/text report; remove findings from reachable history or use a reviewed exact fingerprint or bounded path. Scanner operational failures are also blocking."
+          fi
+          node --experimental-strip-types scripts/security-gitleaks-smoke.mts --ensure-sarif ci-reports/security/gitleaks.sarif || exit_code=$?
+          exit "$exit_code"
+
+      - name: Assemble security policy summary
+        if: always()
+        shell: bash
+        env:
+          VERIFICATION_PROFILE: ${{ needs.changes.outputs.profile }}
+        run: |
+          mkdir -p ci-reports/security
+          if [ "$VERIFICATION_PROFILE" = "publish" ]; then
+            audit_policy_result="selected by the shared publish profile"
+          else
+            audit_policy_result="not selected by the $VERIFICATION_PROFILE profile"
+          fi
+          {
+            echo "# Security policy summary"
+            echo ""
+            echo "- \`pnpm audit:prod\` dependency audit: advisory-only in CI on pull requests, trunk pushes, and manual runs"
+            echo "- \`pnpm security:audit-policy\` dependency audit policy: blocks unreviewed runtime, generated-app, and release-evidence high-risk findings"
+            echo "- \`pnpm security:audit-policy\` release enforcement: blocking in the Release workflow before publish"
+            echo "- \`gitleaks\` secret scanning: blocking on pull requests, trunk pushes, and manual runs"
+            echo "- Security allowlist metadata: blocking; audit and secret-scan exceptions require owner, reason, and reviewBy/expiresOn"
+            echo "- Release path: release-triggering changes still pass through CI before merge; publish-specific gates live in the Release workflow"
+            echo ""
+            echo "## Current run"
+            echo ""
+            echo "- Audit advisory exit code: ${{ steps.security_audit_advisory.outputs.exit_code || 'unknown' }}"
+            echo "- Audit advisory duration (seconds): ${{ steps.security_audit_advisory.outputs.duration_seconds || 'unknown' }}"
+            echo "- Audit policy result: $audit_policy_result"
+            echo "- Gitleaks exit code: ${{ steps.security_gitleaks.outputs.exit_code || 'unknown' }}"
+            echo "- Gitleaks duration (seconds): ${{ steps.security_gitleaks.outputs.duration_seconds || 'unknown' }}"
+            echo ""
+            echo "## False positive management"
+            echo ""
+            echo "1. Review the SARIF/text finding and confirm the secret or dependency path is non-production or test-only data."
+            echo "2. For confirmed false positives, add an exact fingerprint to \`.gitleaksignore\` or a fully anchored bounded path to \`.gitleaks.toml\`."
+            echo "3. Add matching metadata in \`scripts/security-allowlist-metadata.json\` with owner, reason, and reviewBy/expiresOn."
+            echo "4. Keep the entry scoped to the exact fingerprint or bounded path and document the reason in the pull request."
+            echo ""
+            echo "## Runtime impact"
+            echo ""
+            echo "- \`pnpm audit:prod\` advisory report reuses the existing dependency install and should add only the command runtime."
+            echo "- \`pnpm security:audit-policy\` reuses the full lockfile audit output and local manifests without installing extra tooling."
+            echo "- \`ghcr.io/gitleaks/gitleaks\` adds one cold-start image pull plus repository scan time; use the recorded duration above as the baseline for enforce decisions."
+          } > ci-reports/security/summary.md
+          cat ci-reports/security/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload security report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: security-report
+          path: ci-reports/security
+          if-no-files-found: warn
+
+      - name: Reverify immutable candidate worktree
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+        run: >-
+          node --experimental-strip-types scripts/ci-verification-identity.mts assert
+          --event "$GITHUB_EVENT_NAME"
+          --base "$VERIFICATION_BASE"
+          --head "$VERIFICATION_HEAD"
+          --candidate "$VERIFICATION_CANDIDATE"
+          --checkout HEAD
+          --worktree
+
+      - name: Run selected verification profile
+        id: verification_profile
+        shell: bash
+        env:
+          CROCO_TEST_EVIDENCE_DIR: ${{ github.workspace }}/ci-reports/test-evidence/records
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+          VERIFICATION_PROFILE: ${{ needs.changes.outputs.profile }}
+        run: |
+          args=(--profile "$VERIFICATION_PROFILE" --allow-pending-release-metadata)
+          if [ "$VERIFICATION_PROFILE" = "spine" ]; then
+            args+=(--output-dir ci-reports/release)
+          else
+            args+=(--output-dir "ci-reports/verification/${VERIFICATION_PROFILE}")
+          fi
+          args+=(--base "$VERIFICATION_BASE" --head "$VERIFICATION_CANDIDATE")
+          args+=(--verification-base-sha "$VERIFICATION_BASE")
+          args+=(--verification-head-sha "$VERIFICATION_HEAD")
+          args+=(--verification-candidate-sha "$VERIFICATION_CANDIDATE")
+          if [ "$CROCO_CACHEABLE_FAILURE_CLASS" != "none" ]; then
+            args+=(--full-selection)
+            args+=(--inject-failure "$CROCO_CACHEABLE_FAILURE_CLASS")
+          fi
+          node --experimental-strip-types scripts/release-spine-evidence.mts "${args[@]}"
+
+      - name: Restore observed CI performance history
+        if: always() && github.ref_name == 'trunk'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ci-reports/ci-performance/history.json
+          key: ci-performance-history-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ci-performance-history-${{ runner.os }}-
+
+      - name: Publish verification summary
+        if: always()
+        shell: bash
+        env:
+          VERIFICATION_PROFILE: ${{ needs.changes.outputs.profile }}
+        run: |
+          report="ci-reports/verification/${VERIFICATION_PROFILE}/spine-evidence.md"
+          if [ "$VERIFICATION_PROFILE" = "spine" ]; then
+            report="ci-reports/release/spine-evidence.md"
+          fi
+          if [ -f "$report" ]; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Verification report was not generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Ensure native Vitest evidence
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          CROCO_TEST_EVIDENCE_DIR: ${{ github.workspace }}/ci-reports/test-evidence/records
+        run: |
+          if ! find ci-reports/test-evidence/records -type f -name 'vitest-*.json' -print -quit 2>/dev/null | grep -q .; then
+            pnpm --filter @croco/testing test
+          fi
+
+      - name: Run full test suite for changed-test shadow
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        shell: bash
+        env:
+          VERIFICATION_PROFILE: ${{ needs.changes.outputs.profile }}
+        run: |
+          started_at=$(date +%s)
+          mkdir -p ci-reports/changed-test-plan/full-evidence/records
+          rm -f \
+            ci-reports/changed-test-plan/full-fast-lane.json \
+            ci-reports/changed-test-plan/full-evidence/records/full-suite-status.json
+          full_suite_status=0
+          shadow_source="executed full fast lane"
+          if [ "$VERIFICATION_PROFILE" = "publish" ]; then
+            shadow_source="reused publish verification fast lane"
+            if [ -f ci-reports/package-quality/fast-test-lane.json ]; then
+              cp \
+                ci-reports/package-quality/fast-test-lane.json \
+                ci-reports/changed-test-plan/full-fast-lane.json || full_suite_status=$?
+            else
+              echo "Publish fast lane evidence is missing; the verification fast lane did not run." >> "$GITHUB_STEP_SUMMARY"
+              full_suite_status=1
+            fi
+          else
+            set +e
+            node --experimental-strip-types scripts/test-lane-runner.mts \
+              --lane fast \
+              --output ci-reports/changed-test-plan/full-fast-lane.json
+            full_suite_status=$?
+            set -e
+          fi
+          set +e
+          node --experimental-strip-types scripts/changed-test-full-suite-status.mts \
+            "$full_suite_status" \
+            ci-reports/changed-test-plan/full-evidence/records/full-suite-status.json \
+            ci-reports/changed-test-plan/full-fast-lane.json
+          status_evidence_status=$?
+          set -e
+          if [ "$status_evidence_status" -ne 0 ]; then
+            full_suite_status=$status_evidence_status
+          fi
+          elapsed_seconds=$(($(date +%s) - started_at))
+          echo "Changed-test shadow full suite: ${elapsed_seconds}s on ${{ runner.os }}/${{ runner.arch }} (${shadow_source})." >> "$GITHUB_STEP_SUMMARY"
+          exit "$full_suite_status"
+
+      - name: Assert changed-test shadow evidence completeness
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        shell: bash
+        run: |
+          node --experimental-strip-types scripts/changed-test-full-suite-status.mts \
+            --check ci-reports/changed-test-plan/full-fast-lane.json
+          test -f ci-reports/changed-test-plan/full-evidence/records/full-suite-status.json
+
+      - name: Restore changed-test shadow baseline
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ci-reports/changed-test-plan/baseline.json
+          key: changed-test-plan-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            changed-test-plan-${{ github.event.pull_request.number }}-
+
+      - name: Aggregate changed-test shadow full evidence
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        shell: bash
+        run: |
+          node --experimental-strip-types scripts/test-evidence-bundle.mts \
+            --input ci-reports/changed-test-plan/full-evidence/records/full-suite-status.json \
+            --output ci-reports/changed-test-plan/full-evidence
+
+      - name: Measure changed-test selection misses
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('ci-reports/changed-test-plan/full-evidence/bundle.json') != '' }}
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+        run: |
+          node --experimental-strip-types scripts/changed-test-plan-shadow.mts \
+            --base "$VERIFICATION_BASE" \
+            --head "$VERIFICATION_CANDIDATE" \
+            --full-evidence ci-reports/changed-test-plan/full-evidence/bundle.json \
+            --output ci-reports/changed-test-plan
+          cat ci-reports/changed-test-plan/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Aggregate executable test evidence
+        if: always()
+        shell: bash
+        env:
+          VERIFICATION_PROFILE: ${{ needs.changes.outputs.profile }}
+        run: |
+          report="ci-reports/verification/${VERIFICATION_PROFILE}/spine-evidence.json"
+          if [ "$VERIFICATION_PROFILE" = "spine" ]; then
+            report="ci-reports/release/spine-evidence.json"
+          fi
+          evidence_args=(--input "$report")
+          vitest_record_count=0
+          if [ -d ci-reports/test-evidence/records ]; then
+            while IFS= read -r evidence_record; do
+              evidence_args+=(--input "$evidence_record")
+              if [[ "$evidence_record" == */vitest-*.json ]]; then
+                vitest_record_count=$((vitest_record_count + 1))
+              fi
+            done < <(find ci-reports/test-evidence/records -type f -name '*.json' -print | sort)
+          fi
+          if [ "$vitest_record_count" -eq 0 ]; then
+            evidence_args+=(--input ci-reports/test-evidence/records/required-vitest-record.json)
+          fi
+          evidence_status=0
+          node --experimental-strip-types scripts/test-evidence-bundle.mts "${evidence_args[@]}" || evidence_status=$?
+          if [ -f ci-reports/test-evidence/summary.md ]; then
+            cat ci-reports/test-evidence/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Test evidence summary was not generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$evidence_status"
+
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: verification-${{ needs.changes.outputs.profile }}
+          path: |
+            ci-reports/verification
+            ci-reports/release
+            ci-reports/test-evidence
+            ci-reports/changed-test-plan
+          include-hidden-files: true
+          if-no-files-found: warn
+
+      - name: Publish spine-blocking generated app smoke summary
+        if: always()
+        shell: bash
+        run: |
+          for report in spine-blocking-matrix.md spine-blocking-journeys/report.md; do
+            if [ -f "ci-reports/generated-apps/${report}" ]; then
+              cat "ci-reports/generated-apps/${report}" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "Generated app smoke ${report} was not generated." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
+      - name: Upload spine-blocking generated app smoke report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: generated-app-smoke-spine-blocking
+          path: |
+            ci-reports/generated-apps/spine-blocking-matrix.md
+            ci-reports/generated-apps/spine-blocking-matrix.json
+            ci-reports/generated-apps/spine-blocking-journeys
+          include-hidden-files: true
+          if-no-files-found: warn
+
+      - name: Upload spine-blocking generated app smoke failure artifacts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: generated-app-smoke-spine-blocking-failure-artifacts
+          path: ci-reports/generated-apps/cases
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+      - name: Upload package quality dashboard
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: package-quality-dashboard
+          path: ci-reports/package-quality
+          if-no-files-found: warn
+
+      - name: Publish core coverage warning summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f ci-reports/coverage/core-warning/report.md ]; then
+            cat ci-reports/coverage/core-warning/report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Core coverage warning report was not generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Complete validate performance measurement
+        if: always()
+        shell: bash
+        run: echo "CROCO_VALIDATE_MEASUREMENT_COMPLETED_AT=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> "$GITHUB_ENV"
+
+      - name: Record observed CI performance budget
+        if: always()
+        shell: bash
+        env:
+          CROCO_VALIDATE_JOB_CONCLUSION: ${{ job.status }}
+          VERIFICATION_PROFILE: ${{ needs.changes.outputs.profile }}
+        run: |
+          report="ci-reports/verification/${VERIFICATION_PROFILE}/spine-evidence.json"
+          if [ "$VERIFICATION_PROFILE" = "spine" ]; then
+            report="ci-reports/release/spine-evidence.json"
+          fi
+          if [ ! -f "$report" ]; then
+            echo "CI performance sample was not generated because verification evidence is missing." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          history_args=()
+          if [ -f ci-reports/ci-performance/history.json ]; then
+            history_args+=(--input ci-reports/ci-performance/history.json)
+          fi
+          performance_status=0
+          node --experimental-strip-types scripts/ci-performance-budget.mts \
+            "${history_args[@]}" \
+            --evidence "$report" \
+            --measurement-started-at "$CROCO_VALIDATE_MEASUREMENT_STARTED_AT" \
+            --measurement-completed-at "$CROCO_VALIDATE_MEASUREMENT_COMPLETED_AT" \
+            --conclusion "$CROCO_VALIDATE_JOB_CONCLUSION" \
+            --sample-output ci-reports/ci-performance/raw-sample.json \
+            --history-output ci-reports/ci-performance/history.json \
+            --json-output ci-reports/ci-performance/report.json \
+            --markdown-output ci-reports/ci-performance/report.md \
+            --pnpm-version "$(pnpm --version)" \
+            --branch "$GITHUB_REF_NAME" \
+            --job-id "$GITHUB_JOB" \
+            --runner-os "$RUNNER_OS" \
+            --runner-arch "$RUNNER_ARCH" \
+            --runner-label "ubuntu-latest" \
+            --injected-failure "$CROCO_CACHEABLE_FAILURE_CLASS" \
+            --enforce || performance_status=$?
+          if [ -f ci-reports/ci-performance/report.md ]; then
+            cat ci-reports/ci-performance/report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "CI performance report was not generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$performance_status"
+
+      - name: Upload observed CI performance evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ci-performance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-reports/ci-performance
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Upload core coverage warning report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: core-coverage-warning-report
+          path: ci-reports/coverage/core-warning/report.md
+          if-no-files-found: warn
+
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      docs: ${{ steps.filter.outputs.docs }}
+      api-source: ${{ steps.filter.outputs.api-source }}
+      real-resources: ${{ steps.filter.outputs.real_resources }}
+      windows-scaffold: ${{ steps.filter.outputs.windows_scaffold }}
+      profile: ${{ steps.verification.outputs.profile }}
+      base: ${{ steps.verification.outputs.base }}
+      head: ${{ steps.verification.outputs.head }}
+      candidate: ${{ steps.verification.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select verification profile
+        id: verification
+        shell: bash
+        env:
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          node --experimental-strip-types scripts/ci-verification-identity.mts resolve \
+            --event "$EVENT_NAME" \
+            --event-base "$EVENT_BASE_SHA" \
+            --event-head "$EVENT_HEAD_SHA" \
+            --candidate "$GITHUB_SHA" \
+            --checkout HEAD \
+            --output ci-reports/verification-identity.json
+          base=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync("ci-reports/verification-identity.json", "utf8")).baseSha)')
+          head=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync("ci-reports/verification-identity.json", "utf8")).headSha)')
+          candidate=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync("ci-reports/verification-identity.json", "utf8")).candidateSha)')
+          node --experimental-strip-types scripts/verification-change-classifier.mts \
+            --event "$GITHUB_EVENT_NAME" --workflow ci --base "$base" --head "$candidate" --github-output "$GITHUB_OUTPUT"
+          {
+            echo "base=$base"
+            echo "head=$head"
+            echo "candidate=$candidate"
+          } >> "$GITHUB_OUTPUT"
+      - name: Classify immutable changed paths
+        id: filter
+        shell: bash
+        env:
+          VERIFICATION_BASE: ${{ steps.verification.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ steps.verification.outputs.candidate }}
+          PATH_FILTERS: |
+            docs:
+              - 'README.md'
+              - 'docs/**/*.md'
+              - 'packages/*/README.md'
+              - 'packages/docs/**'
+            windows_scaffold:
+              - '.github/workflows/ci.yml'
+              - '.nvmrc'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'turbo.json'
+              - 'packages/create-croco-app/**'
+              - 'scripts/alpha-release-smoke.mts'
+              - 'scripts/create-croco-app-*.mts'
+              - 'scripts/first-success-verify.mts'
+            real_resources:
+              - '.github/workflows/ci.yml'
+              - '.nvmrc'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'turbo.json'
+              - 'packages/auth-core/**'
+              - 'packages/auth-drizzle/**'
+              - 'packages/credits-core/**'
+              - 'packages/credits-drizzle/**'
+              - 'packages/entitlements-core/**'
+              - 'packages/entitlements-drizzle/**'
+              - 'packages/events-core/**'
+              - 'packages/events-tx/**'
+              - 'packages/execution-core/**'
+              - 'packages/execution-drizzle/**'
+              - 'packages/framework-context/**'
+              - 'packages/membership-core/**'
+              - 'packages/membership-drizzle/**'
+              - 'packages/metering-core/**'
+              - 'packages/migration-runner/**'
+              - 'packages/problems-core/**'
+              - 'packages/testing/**'
+              - 'packages/testing-resources/**'
+              - 'packages/transports-http/**'
+              - 'packages/tx-core/**'
+              - 'packages/tx-drizzle/**'
+            api-source:
+              - 'packages/access-core/src/**'
+              - 'packages/access-drizzle/src/**'
+              - 'packages/admin-core/src/**'
+              - 'packages/admin-generated/src/**'
+              - 'packages/admin-ops/src/**'
+              - 'packages/admin-react/src/**'
+              - 'packages/analytics-core/src/**'
+              - 'packages/analytics-posthog/src/**'
+              - 'packages/architecture-policy/src/**'
+              - 'packages/audit-core/src/**'
+              - 'packages/audit-drizzle/src/**'
+              - 'packages/auth-better-auth/src/**'
+              - 'packages/auth-clerk/src/**'
+              - 'packages/auth-core/src/**'
+              - 'packages/auth-drizzle/src/**'
+              - 'packages/batch-core/src/**'
+              - 'packages/batch-qstash/src/**'
+              - 'packages/billing-core/src/**'
+              - 'packages/billing-polar/src/**'
+              - 'packages/cache-core/src/**'
+              - 'packages/cli/src/**'
+              - 'packages/create-croco-app/src/**'
+              - 'packages/credits-core/src/**'
+              - 'packages/credits-drizzle/src/**'
+              - 'packages/customer-health-core/src/**'
+              - 'packages/customer-health-drizzle/src/**'
+              - 'packages/dataloader-core/src/**'
+              - 'packages/desktop-codegen/src/**'
+              - 'packages/diagnostics-core/src/**'
+              - 'packages/engagement-core/src/**'
+              - 'packages/entitlements-core/src/**'
+              - 'packages/entitlements-drizzle/src/**'
+              - 'packages/esbuild-plugin/src/**'
+              - 'packages/events-core/src/**'
+              - 'packages/events-inmemory/src/**'
+              - 'packages/events-tx/src/**'
+              - 'packages/execution-core/src/**'
+              - 'packages/execution-drizzle/src/**'
+              - 'packages/features-core/src/**'
+              - 'packages/features-posthog/src/**'
+              - 'packages/framework-config/src/**'
+              - 'packages/framework-context/src/**'
+              - 'packages/framework-logger/src/**'
+              - 'packages/framework-module/src/**'
+              - 'packages/framework-preset/src/**'
+              - 'packages/framework-routes/src/**'
+              - 'packages/frontend-cloudflare/src/**'
+              - 'packages/frontend-problems/src/**'
+              - 'packages/frontend-react/src/**'
+              - 'packages/frontend-vite/src/**'
+              - 'packages/gid-core/src/**'
+              - 'packages/governance-core/src/**'
+              - 'packages/health-core/src/**'
+              - 'packages/idempotency-core/src/**'
+              - 'packages/impersonation-core/src/**'
+              - 'packages/integrations-posthog/src/**'
+              - 'packages/invitation-core/src/**'
+              - 'packages/invitation-drizzle/src/**'
+              - 'packages/lifecycle-core/src/**'
+              - 'packages/llm-core/src/**'
+              - 'packages/llm-metering/src/**'
+              - 'packages/llm-openai/src/**'
+              - 'packages/membership-core/src/**'
+              - 'packages/membership-drizzle/src/**'
+              - 'packages/meta-vite/src/**'
+              - 'packages/metering-core/src/**'
+              - 'packages/metering-drizzle/src/**'
+              - 'packages/metering-upstash/src/**'
+              - 'packages/metrics-billing/src/**'
+              - 'packages/metrics-core/src/**'
+              - 'packages/migration-runner/src/**'
+              - 'packages/notifications-core/src/**'
+              - 'packages/notifications-react-email/src/**'
+              - 'packages/notifications-resend/src/**'
+              - 'packages/onboarding-core/src/**'
+              - 'packages/onboarding-drizzle/src/**'
+              - 'packages/openapi-spec/src/**'
+              - 'packages/outbox-core/src/**'
+              - 'packages/pagination-core/src/**'
+              - 'packages/presentation-preset/src/**'
+              - 'packages/preset-cloudflare/src/**'
+              - 'packages/preset-lambda/src/**'
+              - 'packages/preset-node/src/**'
+              - 'packages/problems-core/src/**'
+              - 'packages/protocol-codegen/src/**'
+              - 'packages/protocols-core/src/**'
+              - 'packages/protocols-desktop/src/**'
+              - 'packages/protocols-graphql/src/**'
+              - 'packages/protocols-rest/src/**'
+              - 'packages/protocols-trpc/src/**'
+              - 'packages/ratelimit-core/src/**'
+              - 'packages/ratelimit-upstash/src/**'
+              - 'packages/repository-core/src/**'
+              - 'packages/retry-core/src/**'
+              - 'packages/rpc-codegen/src/**'
+              - 'packages/search-core/src/**'
+              - 'packages/search-drizzle/src/**'
+              - 'packages/search-meilisearch/src/**'
+              - 'packages/storage-cloudflare/src/**'
+              - 'packages/storage-cloudinary/src/**'
+              - 'packages/storage-core/src/**'
+              - 'packages/storage-r2/src/**'
+              - 'packages/tasks-core/src/**'
+              - 'packages/tasks-qstash/src/**'
+              - 'packages/telemetry-api/src/**'
+              - 'packages/telemetry-sdk-node/src/**'
+              - 'packages/tenant-core/src/**'
+              - 'packages/testing/src/**'
+              - 'packages/testing-resources/src/**'
+              - 'packages/transports-cloudflare-workers/src/**'
+              - 'packages/transports-graphql/src/**'
+              - 'packages/transports-http/src/**'
+              - 'packages/triggers-core/src/**'
+              - 'packages/triggers-qstash/src/**'
+              - 'packages/tx-core/src/**'
+              - 'packages/tx-drizzle/src/**'
+              - 'packages/ui-astryx/src/**'
+              - 'packages/webhooks-core/src/**'
+              - 'packages/workflow-core/src/**'
+              - 'packages/docs/astro.config.mjs'
+              - 'packages/docs/tsconfig.typedoc.json'
+        run: >-
+          node --experimental-strip-types scripts/verification-change-classifier.mts
+          --event "$GITHUB_EVENT_NAME" --workflow ci
+          --base "$VERIFICATION_BASE" --head "$VERIFICATION_CANDIDATE"
+          --filters "$PATH_FILTERS" --github-output "$GITHUB_OUTPUT"
+
+  core-verification:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify immutable candidate checkout
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+        run: >-
+          node --experimental-strip-types scripts/ci-verification-identity.mts assert
+          --event "$GITHUB_EVENT_NAME" --base "$VERIFICATION_BASE" --head "$VERIFICATION_HEAD"
+          --candidate "$VERIFICATION_CANDIDATE" --checkout HEAD
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+      - name: Restore producer Turbo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-core-verification-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-core-verification-
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: pnpm --dir packages/docs run playwright:install
+      - name: Create split verification identity
+        id: split_identity
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+          VERIFICATION_PROFILE: ${{ needs.changes.outputs.profile }}
+        run: |
+          node --experimental-strip-types scripts/ci-cacheable-experiment-identity.mts \
+            --commit-sha "$VERIFICATION_CANDIDATE" \
+            --base "$VERIFICATION_BASE" \
+            --head "$VERIFICATION_CANDIDATE" \
+            --pull-request-head "$VERIFICATION_HEAD" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --profile "$VERIFICATION_PROFILE" \
+            --runner-os "$RUNNER_OS" \
+            --runner-arch "$RUNNER_ARCH" \
+            --runner-label ubuntu-latest \
+            --pnpm-version "$(pnpm --version)" \
+            --output ci-reports/cacheable-ci/identity.json
+          input_digest=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync("ci-reports/cacheable-ci/identity.json", "utf8")).inputDigest)')
+          echo "input_digest=$input_digest" >> "$GITHUB_OUTPUT"
+      - name: Restore exact core verification receipts
+        id: exact_receipts
+        if: env.CROCO_CACHEABLE_FAILURE_CLASS == 'none' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-cache/exact/core-verification
+          key: ci-lane-receipt-v1-${{ runner.os }}-core-verification-${{ needs.changes.outputs.profile }}-${{ steps.split_identity.outputs.input_digest }}
+      - name: Run core verification producer
+        env:
+          EXACT_CACHE_HIT: ${{ steps.exact_receipts.outputs.cache-hit }}
+          TRUSTED_CACHE: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_PROFILE: ${{ needs.changes.outputs.profile }}
+        run: |
+          cache_args=()
+          failure_args=()
+          if [ "$CROCO_CACHEABLE_FAILURE_CLASS" != "none" ]; then
+            failure_args+=(--full-selection)
+          fi
+          if [ "$CROCO_CACHEABLE_FAILURE_CLASS" = "core-verification" ]; then
+            failure_args+=(--inject-failure "$CROCO_CACHEABLE_FAILURE_CLASS")
+          elif [ "$CROCO_CACHEABLE_FAILURE_CLASS" = "none" ] && [ "$TRUSTED_CACHE" = "true" ]; then
+            cache_args+=(--cache-dir .ci-cache/exact/core-verification)
+            if [ "$EXACT_CACHE_HIT" = "true" ]; then
+              cache_args+=(--cache-origin github-exact-key)
+            fi
+          fi
+          node --experimental-strip-types scripts/ci-cacheable-lane-runner.mts \
+            --identity ci-reports/cacheable-ci/identity.json \
+            --lane core-verification \
+            --profile "$VERIFICATION_PROFILE" \
+            --root . \
+            --base "$VERIFICATION_BASE" \
+            --head "$VERIFICATION_CANDIDATE" \
+            "${failure_args[@]}" \
+            "${cache_args[@]}"
+      - name: Upload core verification producer evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ci-lane-core-verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-reports/cacheable-ci/core-verification
+          if-no-files-found: error
+          retention-days: 90
+
+  generated-apps:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify immutable candidate checkout
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+        run: >-
+          node --experimental-strip-types scripts/ci-verification-identity.mts assert
+          --event "$GITHUB_EVENT_NAME" --base "$VERIFICATION_BASE" --head "$VERIFICATION_HEAD"
+          --candidate "$VERIFICATION_CANDIDATE" --checkout HEAD
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+      - name: Restore producer Turbo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-generated-apps-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-generated-apps-
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: pnpm --dir packages/docs run playwright:install
+      - name: Create split verification identity
+        id: split_identity
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+          VERIFICATION_PROFILE: ${{ needs.changes.outputs.profile }}
+        run: |
+          node --experimental-strip-types scripts/ci-cacheable-experiment-identity.mts \
+            --commit-sha "$VERIFICATION_CANDIDATE" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --base "$VERIFICATION_BASE" --head "$VERIFICATION_CANDIDATE" --pull-request-head "$VERIFICATION_HEAD" \
+            --profile "$VERIFICATION_PROFILE" --runner-os "$RUNNER_OS" --runner-arch "$RUNNER_ARCH" \
+            --runner-label ubuntu-latest --pnpm-version "$(pnpm --version)" \
+            --output ci-reports/cacheable-ci/identity.json
+          input_digest=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync("ci-reports/cacheable-ci/identity.json", "utf8")).inputDigest)')
+          echo "input_digest=$input_digest" >> "$GITHUB_OUTPUT"
+      - name: Restore exact generated apps receipts
+        id: exact_receipts
+        if: env.CROCO_CACHEABLE_FAILURE_CLASS == 'none' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-cache/exact/generated-apps
+          key: ci-lane-receipt-v1-${{ runner.os }}-generated-apps-${{ needs.changes.outputs.profile }}-${{ steps.split_identity.outputs.input_digest }}
+      - name: Run generated apps producer
+        env:
+          EXACT_CACHE_HIT: ${{ steps.exact_receipts.outputs.cache-hit }}
+          TRUSTED_CACHE: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_PROFILE: ${{ needs.changes.outputs.profile }}
+        run: |
+          cache_args=()
+          failure_args=()
+          if [ "$CROCO_CACHEABLE_FAILURE_CLASS" != "none" ]; then
+            failure_args+=(--full-selection)
+          fi
+          if [ "$CROCO_CACHEABLE_FAILURE_CLASS" = "generated-apps" ]; then
+            failure_args+=(--inject-failure "$CROCO_CACHEABLE_FAILURE_CLASS")
+          elif [ "$CROCO_CACHEABLE_FAILURE_CLASS" = "none" ] && [ "$TRUSTED_CACHE" = "true" ]; then
+            cache_args+=(--cache-dir .ci-cache/exact/generated-apps)
+            if [ "$EXACT_CACHE_HIT" = "true" ]; then
+              cache_args+=(--cache-origin github-exact-key)
+            fi
+          fi
+          node --experimental-strip-types scripts/ci-cacheable-lane-runner.mts \
+            --identity ci-reports/cacheable-ci/identity.json --lane generated-apps \
+            --profile "$VERIFICATION_PROFILE" --root . --base "$VERIFICATION_BASE" --head "$VERIFICATION_CANDIDATE" \
+            "${failure_args[@]}" \
+            "${cache_args[@]}"
+      - name: Upload generated apps producer evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ci-lane-generated-apps-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-reports/cacheable-ci/generated-apps
+          if-no-files-found: error
+          retention-days: 90
+
+  package-artifacts:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify immutable candidate checkout
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+        run: >-
+          node --experimental-strip-types scripts/ci-verification-identity.mts assert
+          --event "$GITHUB_EVENT_NAME" --base "$VERIFICATION_BASE" --head "$VERIFICATION_HEAD"
+          --candidate "$VERIFICATION_CANDIDATE" --checkout HEAD
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+      - name: Restore producer Turbo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-package-artifacts-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-package-artifacts-
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Create split verification identity
+        id: split_identity
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+          VERIFICATION_PROFILE: ${{ needs.changes.outputs.profile }}
+        run: |
+          node --experimental-strip-types scripts/ci-cacheable-experiment-identity.mts \
+            --commit-sha "$VERIFICATION_CANDIDATE" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --base "$VERIFICATION_BASE" --head "$VERIFICATION_CANDIDATE" --pull-request-head "$VERIFICATION_HEAD" \
+            --profile "$VERIFICATION_PROFILE" --runner-os "$RUNNER_OS" --runner-arch "$RUNNER_ARCH" \
+            --runner-label ubuntu-latest --pnpm-version "$(pnpm --version)" \
+            --output ci-reports/cacheable-ci/identity.json
+          input_digest=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync("ci-reports/cacheable-ci/identity.json", "utf8")).inputDigest)')
+          echo "input_digest=$input_digest" >> "$GITHUB_OUTPUT"
+      - name: Restore exact package artifact receipts
+        id: exact_receipts
+        if: env.CROCO_CACHEABLE_FAILURE_CLASS == 'none' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-cache/exact/package-artifacts
+          key: ci-lane-receipt-v1-${{ runner.os }}-package-artifacts-${{ needs.changes.outputs.profile }}-${{ steps.split_identity.outputs.input_digest }}
+      - name: Run package artifacts producer
+        env:
+          EXACT_CACHE_HIT: ${{ steps.exact_receipts.outputs.cache-hit }}
+          TRUSTED_CACHE: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_PROFILE: ${{ needs.changes.outputs.profile }}
+        run: |
+          cache_args=()
+          lane_args=(--allow-pending-release-metadata)
+          failure_args=()
+          if [ "$CROCO_CACHEABLE_FAILURE_CLASS" != "none" ]; then
+            failure_args+=(--full-selection)
+          fi
+          if [ "$CROCO_CACHEABLE_FAILURE_CLASS" = "package-artifacts" ]; then
+            failure_args+=(--inject-failure "$CROCO_CACHEABLE_FAILURE_CLASS")
+          elif [ "$CROCO_CACHEABLE_FAILURE_CLASS" = "none" ] && [ "$TRUSTED_CACHE" = "true" ]; then
+            cache_args+=(--cache-dir .ci-cache/exact/package-artifacts)
+            if [ "$EXACT_CACHE_HIT" = "true" ]; then
+              cache_args+=(--cache-origin github-exact-key)
+            fi
+          fi
+          node --experimental-strip-types scripts/ci-cacheable-lane-runner.mts \
+            --identity ci-reports/cacheable-ci/identity.json --lane package-artifacts \
+            --profile "$VERIFICATION_PROFILE" --root . --base "$VERIFICATION_BASE" --head "$VERIFICATION_CANDIDATE" \
+            "${lane_args[@]}" \
+            "${failure_args[@]}" \
+            "${cache_args[@]}"
+      - name: Upload package artifacts producer evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ci-lane-package-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-reports/cacheable-ci/package-artifacts
+          if-no-files-found: error
+          retention-days: 90
+
+  coverage-security:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      NPM_CONFIG_PROVENANCE: "true"
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify immutable candidate checkout
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+        run: >-
+          node --experimental-strip-types scripts/ci-verification-identity.mts assert
+          --event "$GITHUB_EVENT_NAME" --base "$VERIFICATION_BASE" --head "$VERIFICATION_HEAD"
+          --candidate "$VERIFICATION_CANDIDATE" --checkout HEAD
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+      - name: Restore producer Turbo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-coverage-security-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-coverage-security-
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Create split verification identity
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+          VERIFICATION_PROFILE: ${{ needs.changes.outputs.profile }}
+        run: |
+          node --experimental-strip-types scripts/ci-cacheable-experiment-identity.mts \
+            --commit-sha "$VERIFICATION_CANDIDATE" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --base "$VERIFICATION_BASE" --head "$VERIFICATION_CANDIDATE" --pull-request-head "$VERIFICATION_HEAD" \
+            --profile "$VERIFICATION_PROFILE" --runner-os "$RUNNER_OS" --runner-arch "$RUNNER_ARCH" \
+            --runner-label ubuntu-latest --pnpm-version "$(pnpm --version)" \
+            --output ci-reports/cacheable-ci/identity.json
+      - name: Capture physical security evidence
+        id: physical_security
+        shell: bash
+        run: |
+          mkdir -p ci-reports/security
+          set +e
+          pnpm audit:prod > ci-reports/security/pnpm-audit-prod.txt 2>&1
+          audit_exit=$?
+          pnpm security:gitleaks-smoke > ci-reports/security/gitleaks-smoke.txt 2>&1
+          smoke_exit=$?
+          : > ci-reports/security/gitleaks.txt
+          printf '%s\n' '{"version":"2.1.0","runs":[]}' > ci-reports/security/gitleaks.sarif
+          docker run --rm -v "$PWD:/repo" "${{ env.GITLEAKS_IMAGE }}" detect --source /repo --redact --no-banner --log-opts=HEAD --report-format sarif --report-path /repo/ci-reports/security/gitleaks.sarif > ci-reports/security/gitleaks.txt 2>&1
+          scan_exit=$?
+          set -e
+          {
+            echo "audit_exit=$audit_exit"
+            echo "smoke_exit=$smoke_exit"
+            echo "scan_exit=$scan_exit"
+          } >> "$GITHUB_OUTPUT"
+          node --experimental-strip-types scripts/ci-cacheable-security-evidence.mts \
+            --advisory-audit-exit-code "$audit_exit" \
+            --gitleaks-smoke-exit-code "$smoke_exit" \
+            --secret-scan-exit-code "$scan_exit" \
+            --output ci-reports/security/security-physical.json
+      - name: Run coverage and security producer
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_PROFILE: ${{ needs.changes.outputs.profile }}
+        run: |
+          failure_args=()
+          if [ "$CROCO_CACHEABLE_FAILURE_CLASS" != "none" ]; then
+            failure_args+=(--full-selection)
+          fi
+          if [ "$CROCO_CACHEABLE_FAILURE_CLASS" = "coverage-security" ]; then
+            failure_args+=(--inject-failure "$CROCO_CACHEABLE_FAILURE_CLASS")
+          fi
+          node --experimental-strip-types scripts/ci-cacheable-lane-runner.mts \
+            --identity ci-reports/cacheable-ci/identity.json --lane coverage-security \
+            --profile "$VERIFICATION_PROFILE" --root . --base "$VERIFICATION_BASE" --head "$VERIFICATION_CANDIDATE" \
+            --security-results ci-reports/security/security-physical.json \
+            --security-artifact ci-reports/security/security-physical.json \
+            --security-artifact ci-reports/security/pnpm-audit-prod.txt \
+            --security-artifact ci-reports/security/gitleaks-smoke.txt \
+            --security-artifact ci-reports/security/gitleaks.txt \
+            --security-artifact ci-reports/security/gitleaks.sarif \
+            "${failure_args[@]}"
+      - name: Report advisory physical security failures
+        if: always()
+        env:
+          SMOKE_EXIT: ${{ steps.physical_security.outputs.smoke_exit }}
+          SCAN_EXIT: ${{ steps.physical_security.outputs.scan_exit }}
+        run: |
+          echo "This shadow lane is advisory; validate retains the blocking Gitleaks checks."
+          {
+            echo "- Advisory Gitleaks smoke exit code: ${SMOKE_EXIT:-unknown}"
+            echo "- Advisory secret scan exit code: ${SCAN_EXIT:-unknown}"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload coverage and security producer evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ci-lane-coverage-security-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-reports/cacheable-ci/coverage-security
+          if-no-files-found: error
+          retention-days: 90
+
+  split-validation-shadow:
+    needs: [changes, core-verification, generated-apps, package-artifacts, coverage-security]
+    if: always() && github.event_name == 'workflow_dispatch' && needs.changes.result == 'success'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify immutable candidate checkout
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+        run: >-
+          node --experimental-strip-types scripts/ci-verification-identity.mts assert
+          --event "$GITHUB_EVENT_NAME" --base "$VERIFICATION_BASE" --head "$VERIFICATION_HEAD"
+          --candidate "$VERIFICATION_CANDIDATE" --checkout HEAD
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Create split verification identity
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+          VERIFICATION_PROFILE: ${{ needs.changes.outputs.profile }}
+        run: |
+          node --experimental-strip-types scripts/ci-cacheable-experiment-identity.mts \
+            --commit-sha "$VERIFICATION_CANDIDATE" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --base "$VERIFICATION_BASE" --head "$VERIFICATION_CANDIDATE" --pull-request-head "$VERIFICATION_HEAD" \
+            --profile "$VERIFICATION_PROFILE" --runner-os "$RUNNER_OS" --runner-arch "$RUNNER_ARCH" \
+            --runner-label ubuntu-latest --pnpm-version "$(pnpm --version)" \
+            --output ci-reports/cacheable-ci/identity.json
+      - name: Download core verification producer evidence
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ci-lane-core-verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: incoming/core-verification
+      - name: Download generated apps producer evidence
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ci-lane-generated-apps-${{ github.run_id }}-${{ github.run_attempt }}
+          path: incoming/generated-apps
+      - name: Download package artifacts producer evidence
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ci-lane-package-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
+          path: incoming/package-artifacts
+      - name: Download coverage and security producer evidence
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ci-lane-coverage-security-${{ github.run_id }}-${{ github.run_attempt }}
+          path: incoming/coverage-security
+      - name: Assemble immutable split verification input
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+        run: |
+          selection_args=()
+          if [ "$CROCO_CACHEABLE_FAILURE_CLASS" != "none" ]; then
+            selection_args+=(--full-selection)
+          fi
+          node --experimental-strip-types scripts/ci-synthesis-input.mts \
+            --identity ci-reports/cacheable-ci/identity.json \
+            --base "$VERIFICATION_BASE" --head "$VERIFICATION_CANDIDATE" \
+            --producer-dir core-verification=incoming/core-verification \
+            --producer-dir generated-apps=incoming/generated-apps \
+            --producer-dir package-artifacts=incoming/package-artifacts \
+            --producer-dir coverage-security=incoming/coverage-security \
+            --output ci-reports/cacheable-ci/synthesis-input.json \
+            "${selection_args[@]}"
+      - name: Synthesize split verification shadow
+        run: |
+          failure_args=()
+          if [ "$CROCO_CACHEABLE_FAILURE_CLASS" = "validate-synthesis" ]; then
+            failure_args+=(--inject-failure "$CROCO_CACHEABLE_FAILURE_CLASS")
+          fi
+          node --experimental-strip-types scripts/ci-split-validation-synthesis.mts \
+            --input ci-reports/cacheable-ci/synthesis-input.json \
+            --output ci-reports/cacheable-ci/split-validation-shadow.json \
+            "${failure_args[@]}"
+      - name: Upload split validation shadow evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ci-lane-split-validation-shadow-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ci-reports/cacheable-ci/synthesis-input.json
+            ci-reports/cacheable-ci/split-validation-shadow.json
+            ci-reports/package-quality
+            ci-reports/security/split-security-policy-summary.json
+          if-no-files-found: error
+          retention-days: 90
+
+  ecosystem-advisory:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.profile != 'repo'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+
+      - name: Restore Turbo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
+            turbo-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run create-croco-app ecosystem-advisory generated app smoke
+        id: generated_app_smoke_advisory
+        continue-on-error: true
+        run: pnpm create-croco-app:smoke -- --tier ecosystem-advisory
+
+      - name: Publish ecosystem-advisory generated app smoke summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f ci-reports/generated-apps/ecosystem-advisory-matrix.md ]; then
+            cat ci-reports/generated-apps/ecosystem-advisory-matrix.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Ecosystem-advisory generated app smoke report was not generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload ecosystem-advisory generated app smoke report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: generated-app-smoke-ecosystem-advisory
+          path: |
+            ci-reports/generated-apps/ecosystem-advisory-matrix.md
+            ci-reports/generated-apps/ecosystem-advisory-matrix.json
+          if-no-files-found: warn
+
+      - name: Upload ecosystem-advisory generated app smoke failure artifacts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: generated-app-smoke-ecosystem-advisory-failure-artifacts
+          path: ci-reports/generated-apps/cases
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  real-resource-tests:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.real-resources == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      membership-postgres:
+        image: postgres:16.10-alpine@sha256:029660641a0cfc575b14f336ba448fb8a75fd595d42e1fa316b9fb4378742297
+        env:
+          POSTGRES_DB: croco_membership
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d croco_membership"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+
+      - name: Restore Turbo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
+            turbo-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify persistence concurrency against PostgreSQL
+        env:
+          CREDITS_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/croco_membership
+          ENTITLEMENTS_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/croco_membership
+          EXECUTION_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/croco_membership
+          MEMBERSHIP_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/croco_membership
+        run: |
+          pnpm build --filter=@croco/credits-drizzle...
+          pnpm --filter @croco/credits-drizzle test:postgres
+          pnpm build --filter=@croco/entitlements-drizzle...
+          pnpm --filter @croco/entitlements-drizzle test:postgres
+          pnpm build --filter=@croco/membership-drizzle...
+          pnpm --filter @croco/membership-drizzle exec vitest run src/tests/DrizzleMembershipStore.postgres.spec.ts
+          pnpm build --filter=@croco/execution-drizzle...
+          pnpm --filter @croco/execution-drizzle test:postgres
+
+      - name: Verify fresh migration status against PostgreSQL
+        env:
+          MIGRATION_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/croco_membership
+        run: pnpm --filter @croco/migration-runner exec vitest run src/tests/MigrationStatusPostgres.spec.ts
+
+      - name: Verify API key rotation atomicity against PostgreSQL
+        env:
+          AUTH_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/croco_membership
+        run: |
+          pnpm build --filter=@croco/auth-drizzle...
+          pnpm --filter @croco/auth-drizzle exec vitest run src/tests/DrizzleApiKeyStore.postgres.spec.ts
+
+      - name: Verify typed TestKernel resources against real PostgreSQL and Redis
+        run: |
+          pnpm build --filter=@croco/testing-resources...
+          pnpm --filter @croco/testing-resources test:real
+          pnpm build --filter=@croco/metering-core...
+          pnpm --filter @croco/metering-core test:real
+          pnpm build --filter=@croco/metrics-core...
+          pnpm --filter @croco/metrics-core test:real
+
+  windows-scaffold:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.windows-scaffold == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+
+      - name: Restore Turbo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
+            turbo-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packaged CLI
+        run: pnpm turbo run build --filter=create-croco-app...
+
+      - name: Verify patched Meta-Vite consumer resolution
+        run: pnpm --filter @croco/meta-vite exec vitest run src/tests/published-contract.spec.ts
+
+      - name: Run packed CLI from a path containing spaces
+        shell: pwsh
+        run: |
+          $packDir = Join-Path $env:RUNNER_TEMP "croco packed cli"
+          $runnerDir = Join-Path $env:RUNNER_TEMP "croco packed runner"
+          $targetDir = Join-Path $runnerDir "generated-app"
+          New-Item -ItemType Directory -Force -Path $packDir, $runnerDir | Out-Null
+          pnpm --filter create-croco-app pack --pack-destination $packDir
+          if ($LASTEXITCODE -ne 0) { throw "create-croco-app pack failed" }
+          $tarball = Get-ChildItem -Path $packDir -Filter "*.tgz" | Select-Object -First 1
+          if ($null -eq $tarball) { throw "create-croco-app tarball was not created" }
+          tar -xf $tarball.FullName -C $runnerDir
+          if ($LASTEXITCODE -ne 0) { throw "packed create-croco-app extraction failed" }
+          $packageDir = Join-Path $runnerDir "package"
+          $cliDependencies = Join-Path $env:GITHUB_WORKSPACE "packages/create-croco-app/node_modules"
+          $packedNodeModules = Join-Path $packageDir "node_modules"
+          New-Item -ItemType Directory -Force -Path $packedNodeModules | Out-Null
+          $packedManifest = Get-Content (Join-Path $packageDir "package.json") | ConvertFrom-Json
+          foreach ($dependency in $packedManifest.dependencies.PSObject.Properties.Name) {
+            $source = Get-Item (Join-Path $cliDependencies $dependency)
+            $resolvedSource = $source.ResolveLinkTarget($true)
+            if ($null -eq $resolvedSource) { $resolvedSource = $source }
+            $destination = Join-Path $packedNodeModules $dependency
+            New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
+            New-Item -ItemType Junction -Path $destination -Target $resolvedSource.FullName | Out-Null
+          }
+          node (Join-Path $packageDir "dist/bin.js") $targetDir --preset blank --scope '@windows-smoke' --no-install --no-git --json
+          if ($LASTEXITCODE -ne 0) { throw "packed create-croco-app generation failed" }
+          if (-not (Test-Path (Join-Path $targetDir "package.json"))) {
+            throw "packed create-croco-app did not generate package.json"
+          }
+
+      - name: Validate generated SaaS application
+        env:
+          CROCO_GENERATED_SMOKE_CASES: goal-saas-api
+        run: pnpm create-croco-app:smoke
+
+  docs-sync-check:
+    needs: changes
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Require successful change classification
+        shell: bash
+        env:
+          CHANGE_CLASSIFICATION_RESULT: ${{ needs.changes.result }}
+          API_SOURCE_RESULT: ${{ needs.changes.outputs.api-source }}
+        run: |
+          if [ "$CHANGE_CLASSIFICATION_RESULT" != "success" ]; then
+            echo "::error::Change classification concluded $CHANGE_CLASSIFICATION_RESULT; docs-sync-check cannot authorize this revision."
+            exit 1
+          fi
+          if [ "$API_SOURCE_RESULT" != "true" ] && [ "$API_SOURCE_RESULT" != "false" ]; then
+            echo "::error::API source classification is missing or invalid; docs-sync-check cannot authorize this revision."
+            exit 1
+          fi
+      - name: Record documentation contract applicability
+        if: needs.changes.outputs.api-source != 'true'
+        run: echo "No API documentation source changed; the documentation drift build is not applicable."
+      - name: Checkout
+        if: needs.changes.outputs.api-source == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify immutable candidate checkout
+        if: needs.changes.outputs.api-source == 'true'
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+        run: >-
+          node --experimental-strip-types scripts/ci-verification-identity.mts assert
+          --event "$GITHUB_EVENT_NAME" --base "$VERIFICATION_BASE" --head "$VERIFICATION_HEAD"
+          --candidate "$VERIFICATION_CANDIDATE" --checkout HEAD
+      - name: Setup pnpm
+        if: needs.changes.outputs.api-source == 'true'
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - name: Setup Node.js
+        if: needs.changes.outputs.api-source == 'true'
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+      - name: Restore Turbo cache
+        if: needs.changes.outputs.api-source == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
+            turbo-${{ runner.os }}-
+      - name: Install dependencies
+        if: needs.changes.outputs.api-source == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Reverify immutable candidate worktree
+        if: needs.changes.outputs.api-source == 'true'
+        env:
+          VERIFICATION_BASE: ${{ needs.changes.outputs.base }}
+          VERIFICATION_CANDIDATE: ${{ needs.changes.outputs.candidate }}
+          VERIFICATION_HEAD: ${{ needs.changes.outputs.head }}
+        run: >-
+          node --experimental-strip-types scripts/ci-verification-identity.mts assert
+          --event "$GITHUB_EVENT_NAME" --base "$VERIFICATION_BASE" --head "$VERIFICATION_HEAD"
+          --candidate "$VERIFICATION_CANDIDATE" --checkout HEAD --worktree
+      - name: Build docs and check for drift
+        if: needs.changes.outputs.api-source == 'true'
+        run: pnpm docs:api:check
+
+  docs-build:
+    needs: changes
+    if: ${{ needs.changes.outputs.docs == 'true' || (github.event_name != 'pull_request' && needs.changes.outputs.api-source == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+
+      - name: Restore Turbo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
+            turbo-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build docs
+        run: pnpm turbo run docs:build
+
+      - name: Upload docs artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: docs-dist
+          path: packages/docs/dist
+
+  docs-links:
+    needs: [changes, docs-build]
+    if: ${{ needs.changes.outputs.docs == 'true' || (github.event_name != 'pull_request' && needs.changes.outputs.api-source == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download docs artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: docs-dist
+          path: packages/docs/dist
+
+      - name: Link Checker
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          # Exclusions are intentionally narrow: the repository landing URL is
+          # canonical, current-commit blob/tree links are generated docs anchors,
+          # your-org/croco is scaffold placeholder text, archived OpenAI API docs
+          # return transient 503s from Wayback, diataxis.fr rate-limits automated
+          # docs link checks, and packages/docs is a private docs app
+          # rather than a public package README.
+          args: >-
+            --verbose
+            --no-progress
+            --root-dir '${{ github.workspace }}/packages/docs/dist'
+            --exclude '^https://github\.com/croco-dev/framework(#readme)?$'
+            --exclude '^https://github\.com/croco-dev/framework/(blob|tree)/[0-9a-f]{40}/'
+            --exclude '^https://github\.com/your-org/croco(#readme)?$'
+            --exclude '^https://web\.archive\.org/web/[0-9]+/https://developers\.openai\.com/api/'
+            --exclude '^https://diataxis\.fr/(how-to-guides|reference)/$'
+            --exclude-path '(^|/)packages/docs/README\.md$'
+            'README.md'
+            'docs/**/*.md'
+            'packages/*/README.md'
+            'packages/docs/dist/**/*.html'
+          fail: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

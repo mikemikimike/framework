@@ -1,0 +1,230 @@
+import type {
+  IdempotencyAuditEvent,
+  IdempotencyAuditSink,
+  IdempotencyCompletedRecord,
+  IdempotencyExecutionRequest,
+  IdempotencyExecutionResult,
+  IdempotencyHandler,
+  IdempotencyStore,
+} from "./types";
+import { IdempotencyConflictProblem } from "./problems/IdempotencyProblems";
+
+export type IdempotencyCoordinatorOptions<TResult = unknown> = {
+  readonly store: IdempotencyStore<TResult>;
+  readonly auditSink?: IdempotencyAuditSink;
+};
+
+type IdempotencyExecutionFailurePhase = "reserved-audit" | "handler" | "commit";
+
+export class IdempotencyCoordinator<TResult = unknown> {
+  private readonly store: IdempotencyStore<TResult>;
+  private readonly auditSink: IdempotencyAuditSink | undefined;
+
+  constructor(options: IdempotencyCoordinatorOptions<TResult>) {
+    this.store = options.store;
+    this.auditSink = options.auditSink;
+  }
+
+  async execute(
+    request: IdempotencyExecutionRequest,
+    handler: IdempotencyHandler<TResult>,
+  ): Promise<IdempotencyExecutionResult<TResult>> {
+    const reservation = await this.reserve(request);
+
+    if (reservation.outcome === "replay") {
+      await this.record("idempotency.replayed", request, reservation.record.metadata);
+      return {
+        outcome: "replayed",
+        response: reservation.response,
+        record: reservation.record,
+      };
+    }
+
+    if (reservation.outcome === "in-flight") {
+      await this.record("idempotency.in_flight", request, reservation.record.metadata);
+      return {
+        outcome: "in-flight",
+        record: reservation.record,
+      };
+    }
+
+    if (reservation.outcome === "failed") {
+      await this.record("idempotency.failed", request, reservation.record.metadata);
+      return {
+        outcome: "failed",
+        record: reservation.record,
+      };
+    }
+
+    let response: TResult;
+    let failurePhase: IdempotencyExecutionFailurePhase = "reserved-audit";
+    try {
+      await this.record("idempotency.reserved", request, reservation.record.metadata);
+      failurePhase = "handler";
+      response = await handler();
+    } catch (error) {
+      await this.recordExecutionFailure(
+        request,
+        reservation.reservation.reservationId,
+        failurePhase,
+        error,
+      );
+      throw error;
+    }
+
+    let record: IdempotencyCompletedRecord<TResult>;
+    try {
+      record = await this.store.commit({
+        key: request.key,
+        reservationId: reservation.reservation.reservationId,
+        response,
+        ttlMs: request.ttlMs,
+        metadata: request.metadata,
+      });
+    } catch (error) {
+      await this.recordExecutionFailure(
+        request,
+        reservation.reservation.reservationId,
+        "commit",
+        error,
+      );
+      throw error;
+    }
+
+    return {
+      outcome: "executed",
+      response,
+      record,
+    };
+  }
+
+  private async reserve(request: IdempotencyExecutionRequest) {
+    try {
+      return await this.store.reserve(request.key, {
+        metadata: request.metadata,
+        ttlMs: request.ttlMs,
+      });
+    } catch (error) {
+      if (error instanceof IdempotencyConflictProblem) {
+        await this.record("idempotency.conflict", request, request.metadata ?? {});
+      }
+      throw error;
+    }
+  }
+
+  private async recordExecutionFailure(
+    request: IdempotencyExecutionRequest,
+    reservationId: string,
+    phase: IdempotencyExecutionFailurePhase,
+    error: unknown,
+  ): Promise<void> {
+    try {
+      await this.store.fail({
+        key: request.key,
+        reservationId,
+        problem: toProblemSummary(error),
+        retryable: true,
+        ttlMs: request.ttlMs,
+        metadata: createFailureMetadata(request, phase),
+      });
+    } catch (failureRecordError) {
+      attachFailureRecordError(error, failureRecordError);
+    }
+  }
+
+  private async record(
+    type: IdempotencyAuditEvent["type"],
+    request: IdempotencyExecutionRequest,
+    metadata: Record<string, unknown>,
+  ): Promise<void> {
+    await this.auditSink?.recordIdempotency({
+      type,
+      key: request.key.key,
+      storageKey: request.key.storageKey,
+      namespace: request.key.namespace,
+      tenantId: request.key.tenantId,
+      source: request.key.source,
+      fingerprint: request.key.fingerprint,
+      metadata,
+    });
+  }
+}
+
+function attachFailureRecordError(error: unknown, failureRecordError: unknown): void {
+  if (typeof error !== "object" || error === null) {
+    return;
+  }
+
+  try {
+    Object.defineProperty(error, "idempotencyFailureRecordError", {
+      configurable: true,
+      enumerable: false,
+      value: failureRecordError,
+    });
+  } catch {
+    return;
+  }
+}
+
+export function createIdempotencyCoordinator<TResult>(
+  options: IdempotencyCoordinatorOptions<TResult>,
+): IdempotencyCoordinator<TResult> {
+  return new IdempotencyCoordinator(options);
+}
+
+export function createIdempotentHandler<TContext, TResult>(
+  coordinator: IdempotencyCoordinator<TResult>,
+  resolveRequest: (context: TContext) => IdempotencyExecutionRequest,
+  handler: (context: TContext) => Promise<TResult> | TResult,
+): (context: TContext) => Promise<IdempotencyExecutionResult<TResult>> {
+  return async (context) => coordinator.execute(resolveRequest(context), () => handler(context));
+}
+
+function toProblemSummary(error: unknown): {
+  readonly code: string;
+  readonly status?: number;
+  readonly detail?: string;
+} {
+  if (typeof error !== "object" || error === null) {
+    return {
+      code: "unknown",
+      detail: String(error),
+    };
+  }
+
+  const code = readDiagnosticProperty(error, "code");
+  const status = readDiagnosticProperty(error, "status");
+  const detail = readDiagnosticProperty(error, "detail");
+  const message = readDiagnosticProperty(error, "message");
+
+  return {
+    code: typeof code === "string" ? code : "unknown",
+    ...(typeof status === "number" ? { status } : {}),
+    detail: typeof detail === "string" ? detail : typeof message === "string" ? message : undefined,
+  };
+}
+
+function readDiagnosticProperty(
+  error: object,
+  property: "code" | "status" | "detail" | "message",
+): unknown {
+  try {
+    return (error as Record<string, unknown>)[property];
+  } catch {
+    return undefined;
+  }
+}
+
+function createFailureMetadata(
+  request: IdempotencyExecutionRequest,
+  phase: IdempotencyExecutionFailurePhase,
+): Record<string, unknown> {
+  try {
+    return {
+      ...request.metadata,
+      idempotencyFailurePhase: phase,
+    };
+  } catch {
+    return { idempotencyFailurePhase: phase };
+  }
+}

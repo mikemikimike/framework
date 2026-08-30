@@ -1,0 +1,150 @@
+# {{projectName}}
+
+Croco 운영형 앱 스타터입니다. REST API, Vite React SPA, contract-first RPC client, telemetry 초기화/flush, RFC 7807 Problem 실패 처리, repository/retry/events 예시, Lambda 엔트리포인트를 하나의 pnpm workspace에서 연결합니다.
+
+이 스타터의 목적은 첫 프로젝트가 단순 hello world가 아니라 운영 기본값을 확인할 수 있는 기준 구현이 되도록 하는 것입니다. SaaS billing, 외부 auth, 영구 DB migration, 실제 OTLP collector, CDN 배포 자동화는 비범위이며 각 서비스 요구사항에 맞게 provider seam에서 연결합니다.
+
+## 개발
+
+```bash
+pnpm install
+pnpm dev:smoke
+pnpm dev:api
+pnpm dev:web
+```
+
+- API 서버: `http://localhost:3000`
+- SPA 개발 서버: Vite 기본 포트
+- dev smoke: API 앱의 seeded data와 Vite dev config를 검증합니다.
+- 계약 그래프 검증: `pnpm contract:check`
+- 계약 스냅샷 생성: `pnpm contract:snapshot`
+- 계약 drift 검사: `pnpm contract:diff`
+- CI 계약 검증: `pnpm contract:verify` 또는 `pnpm ci:contracts`
+- OpenAPI 문서 생성: `pnpm contract:openapi`
+- RPC 클라이언트 생성: `pnpm contract:client` 또는 `pnpm codegen`
+- DI graph 검증: `pnpm di:verify`
+- 테스트: `pnpm test`
+- Chromium 설치: `pnpm test:browser:install`
+- React component test: `pnpm test:component`
+- 실제 API browser journey: `pnpm test:journey`
+- browser CI aggregate: `pnpm test:ci`
+- 타입 검사: `pnpm typecheck`
+- lint: `pnpm lint`
+
+생성 workspace는 Croco 저장소 전용 Oxlint plugin/config에 의존하지 않고 즉시 lint할 수 있도록 정확히 고정된 Biome toolchain을 사용합니다.
+
+## 운영 기본값
+
+- `apps/api-server/src/app.ts`: 보안 헤더, CORS, 본문 크기 제한, rate limit middleware와 `HttpExceptionFilter`를 기본 적용합니다.
+- `apps/api-server/src/env.ts`: `PORT`, `WEB_ORIGIN`, telemetry 관련 env를 zod로 검증하고 잘못된 값은 `InvalidEnvironmentProblem`으로 실패합니다.
+- `apps/api-server/src/index.ts`: local Node 서버 시작 전에 `TelemetryRuntime.init()`을 호출합니다. 기본값은 zero-credential 실행을 위해 tracing off이며, `TELEMETRY_ENABLED=true` 또는 OTLP endpoint가 있으면 trace export를 켭니다.
+- `apps/api-server/src/lambda.ts`: `createCrocoApp().lambdaHandler()`를 내보내고 Lambda 응답 전 `TelemetryRuntime.forceFlush()`를 호출합니다.
+- `apps/api-server/src/users.ts`: `@croco/repository-core` 계약, `RetryTemplate`, `EventPublisher` + `InMemoryEventBus`, `recordEvent`를 하나의 사용자 생성 loop에 연결합니다.
+- `apps/console-web/src/api/client.ts`: API 실패를 status-only `Error`로 숨기지 않고 `@croco/frontend-problems`의 `ProblemClientError`로 보존합니다.
+
+## 코드 생성
+
+```bash
+pnpm contract:check
+pnpm contract:verify
+pnpm codegen
+```
+
+`contract:check`는 생성 전에 canonical contract graph 진단을 실행합니다. 의도적인 계약 변경은 `contract:snapshot`으로 `contract-graph.snapshot.json`을 갱신하고 `codegen`으로 `openapi.json`과 React Query hook을 포함한 fetch 클라이언트를 갱신한 뒤 커밋합니다. CI에서는 snapshot과 generated output을 다시 쓰지 않는 `contract:verify` 또는 `ci:contracts`를 실행해 breaking drift와 output drift를 검사합니다.
+
+생성된 OpenAPI/RPC 명령은 기본적으로 엄격한 ContractGraph 스키마 검사를 실행하고 `--fail-on-diagnostics`를 전달하므로, 엄격 모드의 Problem 계약 진단이 있으면 산출물 생성이 실패합니다. `--compatibility-schemas`와 `--compatibility-problems`는 레거시 라우트 마이그레이션 전용 opt-out이며 generated app CI 설정으로 사용하지 않습니다.
+
+Artifact 책임은 다음과 같습니다.
+
+- `contract-graph.snapshot.json`: breaking change 기준선이므로 커밋합니다.
+- `contract-graph.coverage.json`: OpenAPI/RPC consumer coverage report입니다. CI/build에서 재생성하거나 감사용 산출물이 필요할 때 커밋합니다.
+- `.croco/manifest`: Project Map에서 파생된 inspectable manifest bundle입니다. `codegen`으로 갱신해 커밋하며, `contract:verify`는 drift만 검사합니다.
+- `.croco/build/di-graph.manifest.json`: API bootstrap에서 생성한 DI graph manifest입니다. 의도적으로 갱신할 때 `pnpm di:graph`를 실행하고, `pnpm di:verify`는 기존 DI graph와 Project Map 산출물을 변경하지 않은 채 검사합니다.
+- `openapi.json`: `contract:verify`의 drift 기준이므로 `codegen`으로 갱신해 커밋합니다.
+- `libs/shared/provider-rpc/src`: 웹 앱이나 다른 workspace package가 import하는 generated client입니다. `codegen`이 생성하며 `contract:verify`는 현재 서버 계약과의 drift를 쓰기 없이 검사한 뒤 typecheck합니다.
+
+`contract:openapi`는 `apps/api-server/src/{controllers/**/*.ts,users.ts,problems.ts}`에서 REST 컨트롤러 메타데이터를 읽어 `openapi.json`을 생성합니다. `contract:client`는 같은 컨트롤러 계약에서 React Query hook을 포함한 fetch 클라이언트를 `libs/shared/provider-rpc/src`에 생성합니다. `codegen`은 Project Map과 manifest bundle, OpenAPI, RPC client를 함께 갱신합니다.
+
+`contract:client`는 생성 직후 `{{scope}}/provider-rpc`를 typecheck합니다. 예를 들어 `UserController`의 `@Get(getUserRoute)`, `@Param(getUserRoute, "id")`, `@Post(createUserRoute)`, `@Body(createUserRoute)` 계약은 다음처럼 `userClient` 타입으로 이어집니다.
+
+```ts
+import { userClient, RpcClientProblemError } from "{{scope}}/provider-rpc";
+
+const user = await userClient.getById({ path: { id: "user-1" } });
+const created = await userClient.create({ name: "Ada Lovelace", email: "ada@example.com" });
+const createdId: string = created.id;
+
+// @ts-expect-error path param 이름은 id여야 합니다.
+await userClient.getById({ path: { userId: "user-1" } });
+
+// @ts-expect-error create body에는 email이 필요합니다.
+await userClient.create({ name: "Ada Lovelace" });
+
+// @ts-expect-error response id는 string입니다.
+const numericId: number = created.id;
+
+function readProblemCode(error: unknown): string | null {
+  return error instanceof RpcClientProblemError ? error.problem.code : null;
+}
+```
+
+성공 응답 타입은 서버의 `RouteContract.response`에서 생성되고, RFC 7807 Problem 응답은 성공 값으로 섞이지 않고 `RpcClientProblemError`로 보존됩니다. `rpc-codegen`이 JSON-safe TypeScript 타입으로 표현할 수 없는 Zod schema를 만나면 `unknown` fallback으로 숨기지 않고 생성 단계에서 실패합니다.
+도메인별 생성 타입과 React Query hook은 package root의 namespace export(예: `userRpc.useGetById`)로도 사용할 수 있습니다.
+
+## 구조
+
+```text
+apps/api-server        Croco transports-http + protocols-rest Node 서버
+apps/console-web       Vite + React SPA
+tests/journeys         Playwright full-stack 성공/Problem 여정
+libs/sample-domain     service/domain/datasource/feature/page/ui 예시 경계
+libs/shared/provider-rpc  rpc-codegen 산출물 위치
+```
+
+## 브라우저 테스트
+
+`apps/console-web/src/**/*.component.spec.tsx`는 jsdom 대신 Vitest Browser Mode의 실제
+Chromium에서 실행됩니다. `src/test/server.ts`의 MSW worker는 등록되지 않은 API 요청을
+오류로 처리하므로 fixture에서 빠진 URL과 contract 경계가 조용히 실제 네트워크로
+빠져나가지 않습니다.
+
+Playwright는 생성된 API와 Vite 서버를 함께 시작해 사용자 생성 성공 흐름과 RFC 7807
+Problem 표시 흐름을 검증합니다. 실패 시 trace, screenshot, browser console error,
+실패한 network request가 `test-results/`에 보존됩니다. 생성된
+`.github/workflows/browser-tests.yml`은 두 journey shard의 blob report를 하나의 HTML
+report로 병합합니다.
+
+다른 도구를 선호하면 `test:component`, `test:journey`, `test:ci` 스크립트와 해당 설정을
+교체하거나 제거할 수 있습니다. 이 baseline은 `@croco/testing` 공개 API에 의존하지
+않습니다.
+
+## 빌드
+
+```bash
+pnpm lint
+pnpm test
+pnpm build
+pnpm typecheck
+pnpm di:verify
+```
+
+## 배포 가이드
+
+### SPA
+
+`apps/console-web`를 빌드한 뒤 `dist/`를 정적 호스팅에 배포합니다.
+
+- AWS: S3 정적 웹 호스팅 + CloudFront
+- Cloudflare: Pages 프로젝트 또는 Workers 정적 자산으로 `apps/console-web/dist` 배포
+
+런타임 API 주소는 `VITE_API_URL`로 지정합니다.
+
+### API
+
+기본 템플릿은 Node 서버와 Lambda 엔트리포인트를 모두 포함합니다.
+
+- AWS Lambda: `sst.config.ts`가 `apps/api-server/src/lambda.handler`를 가리킵니다. Lambda에서는 telemetry force flush가 활성화됩니다.
+- Cloudflare Workers: Workers 전송 어댑터를 사용하는 API 엔트리를 추가해 배포합니다.
+- Docker container: `apps/api-server` 빌드 산출물을 Node 컨테이너에서 실행합니다.
+
+운영 환경에서는 CORS origin, 본문 크기 제한, rate limit 정책을 서비스 요구사항에 맞게 조정하세요.
